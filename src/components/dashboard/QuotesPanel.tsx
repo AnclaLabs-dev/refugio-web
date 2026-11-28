@@ -136,12 +136,12 @@ export function QuotesPanel({ initialRates, autoRefresh = true }: QuotesPanelPro
   return (
     <section
       aria-labelledby="quotes-title"
-      className="mt-5 min-w-0 rounded-2xl border border-line bg-surface/90 p-4 sm:p-5 shadow-xs transition-all"
+      className="min-w-0 rounded-2xl border border-line bg-surface/90 p-4 sm:p-5 shadow-xs transition-all"
     >
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
         <div>
           <div className="flex items-center gap-2">
-            <h2 id="quotes-title" className="text-base font-extrabold text-ink">
+            <h2 id="quotes-title" className="text-lg sm:text-xl font-extrabold text-ink tracking-tight">
               Cotizaciones de referencia
             </h2>
             <span className="flex size-2 rounded-full bg-emerald-500 animate-pulse" title="Sincronizado con API" />
@@ -274,7 +274,7 @@ export function QuotesPanel({ initialRates, autoRefresh = true }: QuotesPanelPro
       )}
 
       <footer className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 text-[11px] text-muted">
-        <span>Precios de referencia oficiales y spot para operaciones simuladas.</span>
+        <span>Precios de referencia oficiales y spot para tus operaciones.</span>
         <span>Sin comisiones añadidas</span>
       </footer>
     </section>
