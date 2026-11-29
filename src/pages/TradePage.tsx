@@ -4,14 +4,19 @@ import {
   useState,
   type FormEvent,
 } from "react";
+import { Link } from "react-router-dom";
 
 import { AppLayout } from "../components/layout/AppLayout";
 import { Button } from "../components/ui/Button";
+import { useAuth } from "../context/AuthContext";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { ApiError } from "../services/api";
 import {
+  createExchange,
   getExchangeQuote,
+  type CreateExchangeParams,
   type ExchangeQuote,
+  type ExchangeResult,
   type TradeCurrency,
 } from "../services/exchange";
 import {
@@ -25,6 +30,7 @@ type CryptoCurrency = "USDT" | "BTC";
 
 const fiatCurrencies: FiatCurrency[] = ["ARS", "USD"];
 const cryptoCurrencies: CryptoCurrency[] = ["USDT", "BTC"];
+const allCurrencies: string[] = ["ARS", "USD", "USDT", "BTC"];
 
 function formatAmount(value: string): string {
   const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(value);
@@ -39,7 +45,6 @@ function formatAmount(value: string): string {
   }`;
 }
 
-// Desplaza dos posiciones decimales sin convertir el importe a Number.
 function formatSpread(value: string): string {
   const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(value);
 
@@ -61,7 +66,6 @@ function formatSpread(value: string): string {
   )} %`;
 }
 
-// Compara importes positivos sin convertirlos a Number.
 function exceedsBalance(amount: string, balance: string): boolean {
   const [amountInteger, amountFraction = ""] = amount.split(".");
   const [balanceInteger, balanceFraction = ""] = balance.split(".");
@@ -119,8 +123,102 @@ function getQuoteError(error: unknown): string {
   return "No pudimos obtener la vista previa. Intentá nuevamente.";
 }
 
+function getConfirmationError(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 401) {
+      return "Tu sesión no está disponible. Volvé a iniciar sesión para recuperar el resultado.";
+    }
+
+    if (error.status === 503) {
+      return "El servicio de cotizaciones no está disponible. Conservamos la operación para reintentar con la misma clave.";
+    }
+
+    if (
+      error.status === 400 ||
+      error.status === 404 ||
+      error.status === 409 ||
+      error.status === 422
+    ) {
+      return error.message;
+    }
+  }
+
+  return (
+    "No pudimos confirmar el resultado de la solicitud. " +
+    "Reintentá esta misma operación; no se generará una clave nueva."
+  );
+}
+
+function readPending(
+  storageKey: string | null,
+): CreateExchangeParams | null {
+  if (!storageKey) return null;
+
+  try {
+    const raw = sessionStorage.getItem(storageKey);
+
+    if (!raw) return null;
+
+    const data: unknown = JSON.parse(raw);
+
+    if (
+      !data ||
+      typeof data !== "object" ||
+      !("from" in data) ||
+      !("to" in data) ||
+      !("amount" in data) ||
+      !("idempotency_key" in data) ||
+      typeof data.from !== "string" ||
+      typeof data.to !== "string" ||
+      typeof data.amount !== "string" ||
+      typeof data.idempotency_key !== "string" ||
+      !allCurrencies.includes(data.from) ||
+      !allCurrencies.includes(data.to) ||
+      data.from === data.to ||
+      !/^\d+(?:\.\d+)?$/.test(data.amount) ||
+      !/[1-9]/.test(data.amount) ||
+      data.idempotency_key.length < 8 ||
+      data.idempotency_key.length > 64
+    ) {
+      return null;
+    }
+
+    return {
+      from: data.from as TradeCurrency,
+      to: data.to as TradeCurrency,
+      amount: data.amount,
+      idempotency_key: data.idempotency_key,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function removePending(storageKey: string) {
+  try {
+    sessionStorage.removeItem(storageKey);
+  } catch {
+    // Un problema de almacenamiento no cambia el resultado del backend.
+  }
+}
+
 export default function TradePage() {
   useDocumentTitle("Comprar y Vender | Refugio");
+
+  const { user } = useAuth();
+
+  return (
+    <TradeContent
+      key={user?.uid ?? "without-session"}
+      userId={user?.uid ?? null}
+    />
+  );
+}
+
+function TradeContent({ userId }: { userId: string | null }) {
+  const storageKey = userId
+    ? `refugio:pending-exchange:${userId}`
+    : null;
 
   const [mode, setMode] = useState<TradeMode>("buy");
   const [fiat, setFiat] = useState<FiatCurrency>("ARS");
@@ -137,20 +235,43 @@ export default function TradePage() {
   const [quoting, setQuoting] = useState(false);
   const [amountError, setAmountError] = useState("");
   const [requestError, setRequestError] = useState("");
+  const [accepted, setAccepted] = useState(false);
+
+  const [pending, setPending] = useState<CreateExchangeParams | null>(
+    () => readPending(storageKey),
+  );
+  const [confirming, setConfirming] = useState(false);
+  const [confirmationError, setConfirmationError] = useState("");
+  const [result, setResult] = useState<ExchangeResult | null>(null);
 
   const amountInput = useRef<HTMLInputElement>(null);
   const previewHeading = useRef<HTMLHeadingElement>(null);
+  const resultHeading = useRef<HTMLHeadingElement>(null);
   const quoteController = useRef<AbortController | null>(null);
   const quotePending = useRef(false);
+  const confirmationPending = useRef(false);
+  const mounted = useRef(false);
 
   const from: TradeCurrency = mode === "buy" ? fiat : crypto;
   const to: TradeCurrency = mode === "buy" ? crypto : fiat;
+  const locked = quoting || confirming || pending !== null;
 
   const sourceBalance = balances.find(
     (balance) => balance.currency_code === from,
   );
 
   useEffect(() => {
+    mounted.current = true;
+
+    return () => {
+      mounted.current = false;
+      quoteController.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!userId) return;
+
     const controller = new AbortController();
 
     async function loadWallet() {
@@ -165,7 +286,6 @@ export default function TradePage() {
         }
       } catch {
         if (!controller.signal.aborted) {
-          setBalances([]);
           setWalletStatus("error");
         }
       }
@@ -174,19 +294,17 @@ export default function TradePage() {
     void loadWallet();
 
     return () => controller.abort();
-  }, [walletAttempt]);
+  }, [walletAttempt, userId]);
 
   useEffect(() => {
-    return () => {
-      quoteController.current?.abort();
-    };
-  }, []);
+    const heading = result
+      ? resultHeading.current
+      : quote
+        ? previewHeading.current
+        : null;
 
-  // Al recibir una vista previa, lleva la atención al resultado.
-  useEffect(() => {
-    if (!quote || !previewHeading.current) return;
+    if (!heading) return;
 
-    const heading = previewHeading.current;
     const reduceMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
@@ -196,15 +314,20 @@ export default function TradePage() {
       behavior: reduceMotion ? "auto" : "smooth",
       block: "start",
     });
-  }, [quote]);
+  }, [quote, result]);
 
   function clearPreview() {
     setQuote(null);
+    setAccepted(false);
     setAmountError("");
     setRequestError("");
+    setConfirmationError("");
+    setResult(null);
   }
 
   function changeMode(nextMode: TradeMode) {
+    if (locked) return;
+
     setMode(nextMode);
     setAmount("");
     clearPreview();
@@ -218,7 +341,13 @@ export default function TradePage() {
   async function handlePreview(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (quotePending.current) return;
+    if (
+      quotePending.current ||
+      confirmationPending.current ||
+      pending
+    ) {
+      return;
+    }
 
     clearPreview();
 
@@ -265,26 +394,109 @@ export default function TradePage() {
 
     try {
       const response = await getExchangeQuote(
-        {
-          from,
-          to,
-          amount: normalizedAmount,
-        },
+        { from, to, amount: normalizedAmount },
         controller.signal,
       );
 
-      if (!controller.signal.aborted) {
+      if (!controller.signal.aborted && mounted.current) {
         setQuote(response.quote);
       }
     } catch (error) {
-      if (!controller.signal.aborted) {
+      if (!controller.signal.aborted && mounted.current) {
         setRequestError(getQuoteError(error));
       }
     } finally {
       quotePending.current = false;
 
-      if (!controller.signal.aborted) {
+      if (!controller.signal.aborted && mounted.current) {
         setQuoting(false);
+      }
+    }
+  }
+
+  async function handleConfirm() {
+    if (confirmationPending.current || quotePending.current) return;
+
+    if (!storageKey) {
+      setConfirmationError(
+        "Tu sesión no está disponible. Volvé a iniciar sesión.",
+      );
+      return;
+    }
+
+    let operation = pending;
+
+    if (!operation) {
+      if (!quote || !accepted || quote.stale) return;
+
+      if (walletStatus !== "success") {
+        setConfirmationError(
+          "Actualizá tu saldo antes de confirmar.",
+        );
+        return;
+      }
+
+      operation = {
+        from: quote.from_currency,
+        to: quote.to_currency,
+        amount: quote.from_amount,
+        idempotency_key: window.crypto.randomUUID(),
+      };
+
+      try {
+        // Se guarda antes de enviar para recuperar la misma solicitud.
+        sessionStorage.setItem(
+          storageKey,
+          JSON.stringify(operation),
+        );
+      } catch {
+        setConfirmationError(
+          "No pudimos preparar la operación en este navegador. Habilitá el almacenamiento de la pestaña e intentá nuevamente.",
+        );
+        return;
+      }
+
+      setPending(operation);
+    }
+
+    confirmationPending.current = true;
+    setConfirming(true);
+    setConfirmationError("");
+
+    try {
+      const response = await createExchange(operation);
+
+      removePending(storageKey);
+
+      if (!mounted.current) return;
+
+      setResult(response);
+      setPending(null);
+      setQuote(null);
+      setAccepted(false);
+      setAmount("");
+      setWalletAttempt((value) => value + 1);
+    } catch (error) {
+      if (!mounted.current) return;
+
+      setConfirmationError(getConfirmationError(error));
+
+      const rejected =
+        error instanceof ApiError &&
+        [400, 404, 409, 422].includes(error.status);
+
+      if (rejected) {
+        removePending(storageKey);
+        setPending(null);
+        setQuote(null);
+        setAccepted(false);
+        setWalletAttempt((value) => value + 1);
+      }
+    } finally {
+      confirmationPending.current = false;
+
+      if (mounted.current) {
+        setConfirming(false);
       }
     }
   }
@@ -300,20 +512,142 @@ export default function TradePage() {
           <h1 className="mt-3">Comprar y vender</h1>
 
           <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted sm:text-base">
-            Elegí tus monedas e ingresá el monto que querés entregar.
-            Revisá la cotización antes de continuar.
+            Elegí tus monedas, revisá la vista previa y confirmá
+            la conversión con tus fondos de simulación.
           </p>
         </header>
 
-       <div className="grid min-w-0 grid-cols-1 items-start gap-5 lg:grid-cols-3">
+        {result && (
+          <section
+            aria-labelledby="trade-result-title"
+            className="mb-6 rounded-3xl border border-line bg-success-surface p-5 sm:p-6"
+          >
+            <h2
+              ref={resultHeading}
+              id="trade-result-title"
+              tabIndex={-1}
+              className="scroll-mt-6 rounded-md text-xl font-bold text-success"
+            >
+              {result.replayed
+                ? "Operación recuperada"
+                : "Conversión realizada"}
+            </h2>
+
+            <p className="mt-2 text-sm leading-relaxed">
+              {result.replayed
+                ? "Esta operación ya estaba procesada. Recuperamos su resultado sin volver a modificar tus saldos."
+                : "La conversión se completó correctamente."}
+            </p>
+
+            <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <dt className="text-xs text-muted">Entregaste</dt>
+                <dd className="mt-1 wrap-anywhere font-bold tabular-nums">
+                  {formatAmount(result.exchange.from_amount)}{" "}
+                  {result.exchange.from_currency}
+                </dd>
+              </div>
+
+              <div>
+                <dt className="text-xs text-muted">Recibiste</dt>
+                <dd className="mt-1 wrap-anywhere font-bold tabular-nums">
+                  {formatAmount(result.exchange.to_amount)}{" "}
+                  {result.exchange.to_currency}
+                </dd>
+              </div>
+
+              <div>
+                <dt className="text-xs text-muted">
+                  Saldo de origen al finalizar la operación
+                </dt>
+                <dd className="mt-1 wrap-anywhere text-sm tabular-nums">
+                  {formatAmount(result.exchange.from_balance_after)}{" "}
+                  {result.exchange.from_currency}
+                </dd>
+              </div>
+
+              <div>
+                <dt className="text-xs text-muted">
+                  Saldo de destino al finalizar la operación
+                </dt>
+                <dd className="mt-1 wrap-anywhere text-sm tabular-nums">
+                  {formatAmount(result.exchange.to_balance_after)}{" "}
+                  {result.exchange.to_currency}
+                </dd>
+              </div>
+            </dl>
+
+            <p className="mt-4 wrap-anywhere text-xs text-muted">
+              Operación: {result.exchange.id}
+            </p>
+
+            <p className="mt-1 text-xs text-muted">
+              Fecha: {formatDate(result.exchange.created_at)}
+            </p>
+
+            <Link
+              to="/dashboard"
+              className="mt-4 inline-flex min-h-11 items-center rounded-xl px-3 py-2 text-sm font-bold text-brand hover:bg-brand-soft"
+            >
+              Ver mi billetera
+            </Link>
+          </section>
+        )}
+
+        {pending && (
+          <section
+            aria-labelledby="trade-pending-title"
+            className="mb-6 rounded-3xl border border-line bg-warning-surface p-5"
+          >
+            <h2
+              id="trade-pending-title"
+              className="text-lg font-bold text-warning"
+            >
+              Operación pendiente de respuesta
+            </h2>
+
+            <p className="mt-2 text-sm leading-relaxed">
+              Solicitud: entregar{" "}
+              <strong>
+                {formatAmount(pending.amount)} {pending.from}
+              </strong>{" "}
+              para recibir {pending.to}. Conservamos los datos
+              originales para consultar su resultado sin crear
+              otra operación.
+            </p>
+
+            <Button
+              className="mt-4"
+              onClick={() => {
+                void handleConfirm();
+              }}
+              loading={confirming}
+              loadingText="Procesando…"
+            >
+              Recuperar resultado o reintentar
+            </Button>
+          </section>
+        )}
+
+        {confirmationError && (
+          <p
+            role="alert"
+            className="mb-6 rounded-xl bg-danger-surface p-4 text-sm text-danger"
+          >
+            {confirmationError}
+          </p>
+        )}
+
+        <div className="grid min-w-0 grid-cols-1 items-start gap-5 lg:grid-cols-3">
           <form
+            id="trade-form"
             onSubmit={(event) => {
               void handlePreview(event);
             }}
             noValidate
             className="min-w-0 rounded-3xl border border-line bg-surface p-5 sm:p-7 lg:col-span-2"
           >
-            <fieldset disabled={quoting} className="min-w-0 space-y-5">
+            <fieldset disabled={locked} className="min-w-0 space-y-5">
               <legend className="sr-only">
                 Configuración de compra o venta
               </legend>
@@ -355,6 +689,7 @@ export default function TradePage() {
 
                   <select
                     id="trade-fiat"
+                    name="fiatCurrency"
                     value={fiat}
                     onChange={(event) => {
                       setFiat(event.target.value as FiatCurrency);
@@ -381,6 +716,7 @@ export default function TradePage() {
 
                   <select
                     id="trade-crypto"
+                    name="cryptoCurrency"
                     value={crypto}
                     onChange={(event) => {
                       setCrypto(
@@ -411,6 +747,7 @@ export default function TradePage() {
                 <input
                   ref={amountInput}
                   id="trade-amount"
+                  name="amount"
                   type="text"
                   inputMode="decimal"
                   autoComplete="off"
@@ -470,7 +807,10 @@ export default function TradePage() {
             {walletStatus === "error" && (
               <div className="mt-4">
                 <p role="alert" className="text-sm text-danger">
-                  No pudimos consultar tu billetera.
+                  No pudimos actualizar tu saldo.
+                  {result
+                    ? " La conversión ya fue realizada; reintentá solo la consulta de saldos."
+                    : ""}
                 </p>
 
                 <Button
@@ -499,6 +839,8 @@ export default function TradePage() {
               loading={quoting}
               loadingText="Consultando…"
               disabled={
+                confirming ||
+                pending !== null ||
                 walletStatus !== "success" ||
                 !sourceBalance ||
                 !amount.trim()
@@ -532,10 +874,7 @@ export default function TradePage() {
                 <div className="mt-4 space-y-4">
                   <dl className="space-y-4">
                     <div>
-                      <dt className="text-xs text-muted">
-                        Entregás
-                      </dt>
-
+                      <dt className="text-xs text-muted">Entregás</dt>
                       <dd className="mt-1 wrap-anywhere font-bold tabular-nums">
                         {formatAmount(quote.from_amount)}{" "}
                         {quote.from_currency}
@@ -544,9 +883,8 @@ export default function TradePage() {
 
                     <div className="rounded-xl bg-brand-soft p-3">
                       <dt className="text-xs text-muted">
-                        Recibirías
+                        Recibirías aproximadamente
                       </dt>
-
                       <dd className="mt-1 wrap-anywhere text-xl font-extrabold text-brand tabular-nums">
                         {formatAmount(quote.to_amount)}{" "}
                         {quote.to_currency}
@@ -555,9 +893,8 @@ export default function TradePage() {
 
                     <div>
                       <dt className="text-xs text-muted">
-                        Tasa aplicada
+                        Tasa de referencia
                       </dt>
-
                       <dd className="mt-1 wrap-anywhere text-sm">
                         1 {quote.from_currency} ={" "}
                         {formatAmount(quote.rate)}{" "}
@@ -567,19 +904,15 @@ export default function TradePage() {
 
                     <div>
                       <dt className="text-xs text-muted">
-                        Spread aplicado
+                        Spread informado
                       </dt>
-
                       <dd className="mt-1 wrap-anywhere text-sm font-semibold tabular-nums">
                         {formatSpread(quote.spread)}
                       </dd>
                     </div>
 
                     <div className="border-t border-line pt-3">
-                      <dt className="text-xs text-muted">
-                        Fuente
-                      </dt>
-
+                      <dt className="text-xs text-muted">Fuente</dt>
                       <dd className="mt-1 wrap-anywhere text-xs">
                         {quote.rate_source}
                       </dd>
@@ -589,25 +922,71 @@ export default function TradePage() {
                       <dt className="text-xs text-muted">
                         Cotización consultada
                       </dt>
-
                       <dd className="mt-1 text-xs">
                         {formatDate(quote.rate_fetched_at)}
                       </dd>
                     </div>
                   </dl>
 
-                  <p className="text-xs leading-relaxed text-muted">
-                    Esta consulta no modifica tus balances.
-                  </p>
+                  {quote.stale ? (
+                    <p
+                      role="alert"
+                      className="rounded-xl bg-warning-surface p-3 text-xs text-warning"
+                    >
+                      Esta referencia está desactualizada.
+                      Actualizá la vista previa antes de continuar.
+                    </p>
+                  ) : (
+                    <label
+                      htmlFor="trade-accept"
+                      className="flex items-start gap-3 rounded-xl border border-line bg-page p-3 text-xs leading-relaxed"
+                    >
+                      <input
+                        id="trade-accept"
+                        name="acceptCurrentRate"
+                        type="checkbox"
+                        checked={accepted}
+                        disabled={confirming || pending !== null}
+                        onChange={(event) => {
+                          setAccepted(event.target.checked);
+                        }}
+                        className="mt-0.5 size-4 shrink-0 accent-brand"
+                      />
 
-                  <Button disabled className="w-full">
-                    Confirmación en preparación
+                      <span>
+                        Entiendo que el importe recibido es estimado.
+                        La conversión se ejecuta con la cotización
+                        vigente al confirmar y puede variar.
+                      </span>
+                    </label>
+                  )}
+
+                  <Button
+                    onClick={() => {
+                      void handleConfirm();
+                    }}
+                    loading={confirming}
+                    loadingText="Confirmando…"
+                    disabled={
+                      !accepted ||
+                      Boolean(quote.stale) ||
+                      pending !== null ||
+                      walletStatus !== "success"
+                    }
+                    className="w-full"
+                  >
+                    Confirmar conversión
                   </Button>
+
+                  <p className="text-xs leading-relaxed text-muted">
+                    Al confirmar se modifican tus saldos de simulación.
+                  </p>
                 </div>
               ) : (
                 <p className="mt-4 text-sm leading-relaxed text-muted">
-                  Completá el formulario para consultar cuánto
-                  recibirías y revisar la tasa aplicada.
+                  {pending
+                    ? "Recuperá el resultado de la solicitud pendiente antes de iniciar otra."
+                    : "Completá el formulario para consultar cuánto recibirías y revisar la tasa aplicada."}
                 </p>
               )}
             </section>
@@ -621,9 +1000,9 @@ export default function TradePage() {
               </h2>
 
               <p className="mt-3 text-xs leading-relaxed text-muted">
-                Utilizás los fondos ficticios de tu billetera.
-                La vista previa consulta las condiciones al backend;
-                no calcula los precios en tu navegador.
+                Utilizás fondos ficticios. Si la conexión falla al
+                confirmar, recuperá la solicitud pendiente para evitar
+                crear una operación duplicada.
               </p>
             </section>
           </aside>
