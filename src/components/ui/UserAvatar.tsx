@@ -1,6 +1,9 @@
+import { useState } from "react";
+
 export interface UserAvatarProps {
   name?: string | null;
   email?: string | null;
+  photoURL?: string | null;
   size?: "xs" | "sm" | "md" | "lg" | "xl";
   className?: string;
 }
@@ -38,10 +41,27 @@ const sizeClasses: Record<NonNullable<UserAvatarProps["size"]>, string> = {
 export function UserAvatar({
   name,
   email,
+  photoURL,
   size = "md",
   className = "",
 }: UserAvatarProps) {
+  const [hasImageError, setHasImageError] = useState(false);
   const initials = getInitials(name, email);
+
+  if (photoURL && !hasImageError) {
+    return (
+      <img
+        src={photoURL}
+        alt={`Foto de perfil de ${name || email || "Usuario"}`}
+        onError={() => setHasImageError(true)}
+        className={[
+          "shrink-0 select-none rounded-full object-cover border border-line/40 shadow-2xs",
+          sizeClasses[size],
+          className,
+        ].join(" ")}
+      />
+    );
+  }
 
   return (
     <div
