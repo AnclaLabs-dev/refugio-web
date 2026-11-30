@@ -12,11 +12,13 @@ interface RequestOptions extends RequestInit {
 
 export class ApiError extends Error {
   readonly status: number;
+  readonly retryAfter?: number;
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, retryAfter?: number) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -105,9 +107,12 @@ export async function apiFetch<T>(
   }
 
   if (!response.ok) {
+    const retryAfterHeader = response.headers.get("retry-after");
+    const retryAfter = retryAfterHeader ? parseInt(retryAfterHeader, 10) : undefined;
     throw new ApiError(
       getErrorMessage(data, response.status),
       response.status,
+      Number.isFinite(retryAfter) ? retryAfter : undefined,
     );
   }
 

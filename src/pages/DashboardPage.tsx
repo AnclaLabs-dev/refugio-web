@@ -6,6 +6,7 @@ import { AppLayout } from "../components/layout/AppLayout";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
 import { QuotesPanel } from "../components/dashboard/QuotesPanel";
+import { RateHistoryComparator } from "../components/dashboard/RateHistoryComparator";
 import {
   getWallet,
   createDeposit,
@@ -182,7 +183,7 @@ export default function DashboardPage() {
       loggingOut={loggingOut}
       logoutError={logoutError}
     >
-      <div className="relative isolate mx-auto min-w-0 max-w-5xl">
+      <div className="relative isolate mx-auto min-w-0 max-w-5xl space-y-6">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-3xl"
@@ -192,13 +193,13 @@ export default function DashboardPage() {
         </div>
 
         {/* Encabezado con acción de recarga */}
-        <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl text-ink">
-              Tu dinero simulado, con claridad.
+              Tu billetera, simple y transparente.
             </h1>
             <p className="text-xs sm:text-sm text-muted mt-0.5">
-              Panel interactivo de práctica · 100% fondos ficticios
+              Gestión integral de tus activos y cotizaciones en tiempo real
             </p>
           </div>
 
@@ -212,14 +213,14 @@ export default function DashboardPage() {
               setReloadError(null);
             }}
           >
-            <span>+ Recargar saldo simulado</span>
+            <span>+ Recargar saldo</span>
           </Button>
         </header>
 
-        {/* Banner Hero de Simulación */}
+        {/* Banner Hero */}
         <section
           aria-labelledby="wallet-summary-title"
-          className="relative mb-5 overflow-hidden rounded-2xl bg-[#95877D] px-5 py-6 text-white shadow-sm sm:px-6"
+          className="relative overflow-hidden rounded-2xl bg-[#95877D] px-5 py-6 text-white shadow-sm sm:px-6"
         >
           <svg
             viewBox="0 0 100 120"
@@ -237,18 +238,18 @@ export default function DashboardPage() {
           <div className="relative max-w-[80%] space-y-1">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/20 text-[11px] font-bold backdrop-blur-xs">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-300 animate-pulse" />
-              Billetera de práctica activa
+              Cuenta activa
             </span>
 
             <h2
               id="wallet-summary-title"
               className="text-xl sm:text-2xl font-black tracking-tight pt-1"
             >
-              Aprendé. Explorá. Simulá.
+              Cuidá tu valor. Operá sin fricción.
             </h2>
 
             <p className="text-xs sm:text-sm leading-relaxed text-white/90 pt-0.5">
-              Todas tus monedas en un solo lugar con cotizaciones en vivo y saldos de entrenamiento.
+              Todas tus monedas en un solo lugar con cotizaciones en vivo y control total de tus fondos.
             </p>
           </div>
         </section>
@@ -257,12 +258,14 @@ export default function DashboardPage() {
         <section
           aria-labelledby="balances-title"
           aria-busy={walletState.status === "loading"}
-          className="mb-6"
         >
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <h2 id="balances-title" className="text-sm font-bold text-ink">
-              Tus balances
+          <div className="mb-3">
+            <h2 id="balances-title" className="text-lg sm:text-xl font-extrabold text-ink tracking-tight">
+              Mis balances
             </h2>
+            <p className="text-xs text-muted mt-0.5">
+              Saldos disponibles en tu cuenta para operar y transferir
+            </p>
           </div>
 
           {walletState.status === "loading" && (
@@ -339,17 +342,20 @@ export default function DashboardPage() {
         {/* Panel de Cotizaciones de Referencia */}
         <QuotesPanel />
 
-        {/* Modal para Recarga de Dinero Simulado */}
+        {/* Comparador Histórico con Gráficos Recharts */}
+        <RateHistoryComparator />
+
+        {/* Modal para Recarga de Dinero */}
         {showReloadModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-charcoal/40 backdrop-blur-xs">
             <div className="w-full max-w-md bg-surface rounded-2xl border border-line p-6 shadow-xl space-y-4">
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-lg font-bold text-ink">
-                    Recargar saldo simulado
+                    Recargar saldo
                   </h3>
                   <p className="text-xs text-muted">
-                    Acreditá fondos ficticios para practicar
+                    Acreditá fondos en tu cuenta para operar
                   </p>
                 </div>
                 <button
@@ -404,12 +410,12 @@ export default function DashboardPage() {
                       <option value="USD">USD · Dólar estadounidense (Hasta $1.000)</option>
                     </select>
                     <p className="text-[11px] text-muted leading-relaxed">
-                      El backend admite recargas en ARS y USD. Para USDT o BTC podés convertir fondos fiduciarios desde las opciones de swap.
+                      Acreditación directa en ARS y USD para fondear tu cuenta en esta etapa. Para USDT o BTC podés convertir fondos desde Swap.
                     </p>
                   </div>
 
                   <Input
-                    label="Monto ficticio"
+                    label="Monto a recargar"
                     type="number"
                     step="any"
                     min="1"
