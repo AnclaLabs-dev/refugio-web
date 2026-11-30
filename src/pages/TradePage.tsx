@@ -256,6 +256,12 @@ function TradeContent({ userId }: { userId: string | null }) {
   const to: TradeCurrency = mode === "buy" ? crypto : fiat;
   const locked = quoting || confirming || pending !== null;
 
+  const sourceCurrencies =
+    mode === "buy" ? fiatCurrencies : cryptoCurrencies;
+
+  const destinationCurrencies =
+    mode === "buy" ? cryptoCurrencies : fiatCurrencies;
+
   const sourceBalance = balances.find(
     (balance) => balance.currency_code === from,
   );
@@ -329,6 +335,32 @@ function TradeContent({ userId }: { userId: string | null }) {
     if (locked) return;
 
     setMode(nextMode);
+    setAmount("");
+    clearPreview();
+  }
+
+  function changeSource(currency: string) {
+    if (locked) return;
+
+    if (mode === "buy") {
+      setFiat(currency as FiatCurrency);
+    } else {
+      setCrypto(currency as CryptoCurrency);
+    }
+
+    setAmount("");
+    clearPreview();
+  }
+
+  function changeDestination(currency: string) {
+    if (locked) return;
+
+    if (mode === "buy") {
+      setCrypto(currency as CryptoCurrency);
+    } else {
+      setFiat(currency as FiatCurrency);
+    }
+
     setAmount("");
     clearPreview();
   }
@@ -512,8 +544,8 @@ function TradeContent({ userId }: { userId: string | null }) {
           <h1 className="mt-3">Comprar y vender</h1>
 
           <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted sm:text-base">
-            Elegí tus monedas, revisá la vista previa y confirmá
-            la conversión con tus fondos de simulación.
+            Elegí qué entregás y qué recibís, revisá la vista previa
+            y confirmá la conversión con tus fondos de simulación.
           </p>
         </header>
 
@@ -542,6 +574,7 @@ function TradeContent({ userId }: { userId: string | null }) {
             <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <dt className="text-xs text-muted">Entregaste</dt>
+
                 <dd className="mt-1 wrap-anywhere font-bold tabular-nums">
                   {formatAmount(result.exchange.from_amount)}{" "}
                   {result.exchange.from_currency}
@@ -550,6 +583,7 @@ function TradeContent({ userId }: { userId: string | null }) {
 
               <div>
                 <dt className="text-xs text-muted">Recibiste</dt>
+
                 <dd className="mt-1 wrap-anywhere font-bold tabular-nums">
                   {formatAmount(result.exchange.to_amount)}{" "}
                   {result.exchange.to_currency}
@@ -560,6 +594,7 @@ function TradeContent({ userId }: { userId: string | null }) {
                 <dt className="text-xs text-muted">
                   Saldo de origen al finalizar la operación
                 </dt>
+
                 <dd className="mt-1 wrap-anywhere text-sm tabular-nums">
                   {formatAmount(result.exchange.from_balance_after)}{" "}
                   {result.exchange.from_currency}
@@ -570,6 +605,7 @@ function TradeContent({ userId }: { userId: string | null }) {
                 <dt className="text-xs text-muted">
                   Saldo de destino al finalizar la operación
                 </dt>
+
                 <dd className="mt-1 wrap-anywhere text-sm tabular-nums">
                   {formatAmount(result.exchange.to_balance_after)}{" "}
                   {result.exchange.to_currency}
@@ -678,27 +714,29 @@ function TradeContent({ userId }: { userId: string | null }) {
                 ))}
               </div>
 
+              {/* El orden siempre representa origen y destino. */}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label
-                    htmlFor="trade-fiat"
+                    htmlFor="trade-from"
                     className="mb-2 block text-sm font-semibold"
                   >
-                    Moneda fiat
+                    Entregás
+                    <span className="ml-2 text-xs font-normal text-muted">
+                      {mode === "buy" ? "Moneda fiat" : "Criptomoneda"}
+                    </span>
                   </label>
 
                   <select
-                    id="trade-fiat"
-                    name="fiatCurrency"
-                    value={fiat}
+                    id="trade-from"
+                    name="fromCurrency"
+                    value={from}
                     onChange={(event) => {
-                      setFiat(event.target.value as FiatCurrency);
-                      setAmount("");
-                      clearPreview();
+                      changeSource(event.target.value);
                     }}
                     className="min-h-11 w-full rounded-xl border border-line bg-surface px-3 py-2"
                   >
-                    {fiatCurrencies.map((currency) => (
+                    {sourceCurrencies.map((currency) => (
                       <option key={currency} value={currency}>
                         {currency}
                       </option>
@@ -708,26 +746,25 @@ function TradeContent({ userId }: { userId: string | null }) {
 
                 <div>
                   <label
-                    htmlFor="trade-crypto"
+                    htmlFor="trade-to"
                     className="mb-2 block text-sm font-semibold"
                   >
-                    Criptomoneda
+                    Recibís
+                    <span className="ml-2 text-xs font-normal text-muted">
+                      {mode === "buy" ? "Criptomoneda" : "Moneda fiat"}
+                    </span>
                   </label>
 
                   <select
-                    id="trade-crypto"
-                    name="cryptoCurrency"
-                    value={crypto}
+                    id="trade-to"
+                    name="toCurrency"
+                    value={to}
                     onChange={(event) => {
-                      setCrypto(
-                        event.target.value as CryptoCurrency,
-                      );
-                      setAmount("");
-                      clearPreview();
+                      changeDestination(event.target.value);
                     }}
                     className="min-h-11 w-full rounded-xl border border-line bg-surface px-3 py-2"
                   >
-                    {cryptoCurrencies.map((currency) => (
+                    {destinationCurrencies.map((currency) => (
                       <option key={currency} value={currency}>
                         {currency}
                       </option>
@@ -875,6 +912,7 @@ function TradeContent({ userId }: { userId: string | null }) {
                   <dl className="space-y-4">
                     <div>
                       <dt className="text-xs text-muted">Entregás</dt>
+
                       <dd className="mt-1 wrap-anywhere font-bold tabular-nums">
                         {formatAmount(quote.from_amount)}{" "}
                         {quote.from_currency}
@@ -885,6 +923,7 @@ function TradeContent({ userId }: { userId: string | null }) {
                       <dt className="text-xs text-muted">
                         Recibirías aproximadamente
                       </dt>
+
                       <dd className="mt-1 wrap-anywhere text-xl font-extrabold text-brand tabular-nums">
                         {formatAmount(quote.to_amount)}{" "}
                         {quote.to_currency}
@@ -895,6 +934,7 @@ function TradeContent({ userId }: { userId: string | null }) {
                       <dt className="text-xs text-muted">
                         Tasa de referencia
                       </dt>
+
                       <dd className="mt-1 wrap-anywhere text-sm">
                         1 {quote.from_currency} ={" "}
                         {formatAmount(quote.rate)}{" "}
@@ -906,6 +946,7 @@ function TradeContent({ userId }: { userId: string | null }) {
                       <dt className="text-xs text-muted">
                         Spread informado
                       </dt>
+
                       <dd className="mt-1 wrap-anywhere text-sm font-semibold tabular-nums">
                         {formatSpread(quote.spread)}
                       </dd>
@@ -913,6 +954,7 @@ function TradeContent({ userId }: { userId: string | null }) {
 
                     <div className="border-t border-line pt-3">
                       <dt className="text-xs text-muted">Fuente</dt>
+
                       <dd className="mt-1 wrap-anywhere text-xs">
                         {quote.rate_source}
                       </dd>
@@ -922,6 +964,7 @@ function TradeContent({ userId }: { userId: string | null }) {
                       <dt className="text-xs text-muted">
                         Cotización consultada
                       </dt>
+
                       <dd className="mt-1 text-xs">
                         {formatDate(quote.rate_fetched_at)}
                       </dd>
