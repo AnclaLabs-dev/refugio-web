@@ -5,6 +5,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from "react";
+
 import { AppLayout } from "../components/layout/AppLayout";
 import { Button } from "../components/ui/Button";
 import { useAuth } from "../context/AuthContext";
@@ -41,22 +42,28 @@ const INITIAL_MESSAGE: ChatMessage = {
 
 export default function AssistantPage() {
   useDocumentTitle("Asistente Refugio | Refugio");
-  const { user } = useAuth();
 
+  const { user } = useAuth();
   const storageKey = `refugio_chat_session_${user?.uid ?? "guest"}`;
 
   const [messages, setMessages] = useState<ChatMessage[]>(() => {
     try {
       const saved = sessionStorage.getItem(storageKey);
+
       if (saved) {
         const parsed = JSON.parse(saved);
+
         if (Array.isArray(parsed) && parsed.length > 0) {
           return parsed;
         }
       }
-    } catch (e) {
-      console.warn("No se pudo cargar el historial de chat de sessionStorage", e);
+    } catch (error) {
+      console.warn(
+        "No se pudo cargar el historial de chat de sessionStorage",
+        error,
+      );
     }
+
     return [INITIAL_MESSAGE];
   });
 
@@ -67,55 +74,54 @@ export default function AssistantPage() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
-  // Guarda en sessionStorage cada vez que cambian los mensajes
   useEffect(() => {
     try {
       sessionStorage.setItem(storageKey, JSON.stringify(messages));
-    } catch (e) {
-      console.warn("No se pudo guardar el chat en sessionStorage", e);
+    } catch (error) {
+      console.warn(
+        "No se pudo guardar el chat en sessionStorage",
+        error,
+      );
     }
   }, [messages, storageKey]);
 
-  // Manejo de la cuenta regresiva para el rate limit (Error 429)
   useEffect(() => {
     if (rateLimitCooldown <= 0) return;
 
     const timer = setInterval(() => {
-      setRateLimitCooldown((prev) => {
-        if (prev <= 1) {
+      setRateLimitCooldown((previous) => {
+        if (previous <= 1) {
           clearInterval(timer);
           return 0;
         }
-        return prev - 1;
+
+        return previous - 1;
       });
     }, 1000);
 
     return () => clearInterval(timer);
   }, [rateLimitCooldown]);
 
-  // Scroll automático hacia el final del chat
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  };
-
   useEffect(() => {
-    scrollToBottom();
+    messagesEndRef.current?.scrollIntoView({
+      behavior: "smooth",
+    });
   }, [messages, isTyping]);
 
-  // Obtiene sugerencias contextuales del último mensaje del asistente
   const lastAssistantMessage = [...messages]
     .reverse()
-    .find((m) => m.role === "assistant" && !m.isError);
+    .find((message) => message.role === "assistant" && !message.isError);
 
   const currentSuggestions =
-    lastAssistantMessage?.suggestions && lastAssistantMessage.suggestions.length > 0
+    lastAssistantMessage?.suggestions &&
+    lastAssistantMessage.suggestions.length > 0
       ? lastAssistantMessage.suggestions
       : DEFAULT_SUGGESTIONS;
 
   const handleSendMessage = async (textToSend?: string) => {
     const text = (textToSend ?? input).trim();
-    if (!text || isTyping || rateLimitCooldown > 0) return;
 
+    if (!text || isTyping || rateLimitCooldown > 0) return;
     if (text.length > MAX_CHAT_MESSAGE_LENGTH) return;
 
     const userMessage: ChatMessage = {
@@ -125,15 +131,14 @@ export default function AssistantPage() {
       timestamp: Date.now(),
     };
 
-    // Prepara el historial de contexto para la API (solo user y assistant válidos, sin errores)
     const validHistory: ChatHistoryItem[] = messages
-      .filter((m) => !m.isError)
-      .map((m) => ({
-        role: m.role,
-        content: m.content,
+      .filter((message) => !message.isError)
+      .map((message) => ({
+        role: message.role,
+        content: message.content,
       }));
 
-    setMessages((prev) => [...prev, userMessage]);
+    setMessages((previous) => [...previous, userMessage]);
     setInput("");
     setIsTyping(true);
 
@@ -149,27 +154,31 @@ export default function AssistantPage() {
         suggestions: reply.suggestions,
       };
 
-      setMessages((prev) => [...prev, assistantMessage]);
-    } catch (err: unknown) {
-      if (err instanceof ApiError && err.status === 429) {
-        // Manejo especial de 429 Too Many Requests
-        const waitSeconds = err.retryAfter && err.retryAfter > 0 ? err.retryAfter : 60;
+      setMessages((previous) => [...previous, assistantMessage]);
+    } catch (error: unknown) {
+      if (error instanceof ApiError && error.status === 429) {
+        const waitSeconds =
+          error.retryAfter && error.retryAfter > 0
+            ? error.retryAfter
+            : 60;
+
         setRateLimitCooldown(waitSeconds);
 
         const rateLimitMessage: ChatMessage = {
           id: `rate-limit-${Date.now()}`,
           role: "assistant",
           content:
-            err.message ||
+            error.message ||
             `Alcanzaste el límite de consultas (10 mensajes por minuto). Por favor esperá ${waitSeconds} segundos para volver a enviar.`,
           timestamp: Date.now(),
           isError: true,
         };
-        setMessages((prev) => [...prev, rateLimitMessage]);
+
+        setMessages((previous) => [...previous, rateLimitMessage]);
       } else {
         const errorText =
-          err instanceof ApiError
-            ? err.message
+          error instanceof ApiError
+            ? error.message
             : "Ocurrió un error inesperado al comunicarnos con el asistente. Por favor, intentá nuevamente en unos instantes.";
 
         const errorMessage: ChatMessage = {
@@ -179,7 +188,8 @@ export default function AssistantPage() {
           timestamp: Date.now(),
           isError: true,
         };
-        setMessages((prev) => [...prev, errorMessage]);
+
+        setMessages((previous) => [...previous, errorMessage]);
       }
     } finally {
       setIsTyping(false);
@@ -187,35 +197,43 @@ export default function AssistantPage() {
     }
   };
 
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    handleSendMessage();
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    void handleSendMessage();
   };
 
-  const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      handleSendMessage();
+  const handleKeyDown = (
+    event: KeyboardEvent<HTMLTextAreaElement>,
+  ) => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      void handleSendMessage();
     }
   };
 
   const handleResetChat = () => {
     if (
       messages.length > 1 &&
-      !window.confirm("¿Estás seguro de que querés reiniciar la conversación?")
+      !window.confirm(
+        "¿Estás seguro de que querés reiniciar la conversación?",
+      )
     ) {
       return;
     }
+
     const freshMessage: ChatMessage = {
       ...INITIAL_MESSAGE,
       timestamp: Date.now(),
     };
+
     setMessages([freshMessage]);
+
     try {
       sessionStorage.removeItem(storageKey);
-    } catch (e) {
-      console.warn("No se pudo limpiar sessionStorage", e);
+    } catch (error) {
+      console.warn("No se pudo limpiar sessionStorage", error);
     }
+
     setRateLimitCooldown(0);
     inputRef.current?.focus();
   };
@@ -227,22 +245,26 @@ export default function AssistantPage() {
     input.length > MAX_CHAT_MESSAGE_LENGTH;
 
   return (
-    <AppLayout userName={user?.displayName || user?.email || undefined}>
-      <div className="mx-auto max-w-4xl space-y-4">
-        {/* Cabecera de la sección */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-2 border-b border-line">
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl sm:text-2xl font-bold text-ink">
+    <AppLayout
+      userName={user?.displayName || user?.email || undefined}
+    >
+      <div className="mx-auto min-w-0 max-w-5xl space-y-6">
+        <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
                 Asistente Refugio
               </h1>
+
               <span className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-semibold text-brand">
-                <span className="size-1.5 rounded-full bg-brand"></span>
+                <span className="size-1.5 rounded-full bg-brand" />
                 IA en vivo
               </span>
             </div>
-            <p className="text-xs sm:text-sm text-muted mt-0.5">
-              Tu copiloto financiero inteligente. Consultas sobre tus balances, cotizaciones y educación financiera.
+
+            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted sm:text-base">
+              Tu copiloto financiero inteligente. Consultas sobre tus
+              balances, cotizaciones y educación financiera.
             </p>
           </div>
 
@@ -251,7 +273,7 @@ export default function AssistantPage() {
             variant="ghost"
             onClick={handleResetChat}
             disabled={isTyping}
-            className="self-start sm:self-auto text-xs font-medium text-muted hover:text-ink flex items-center gap-1.5"
+            className="flex shrink-0 items-center gap-1.5 self-start text-sm font-medium text-muted hover:text-ink"
             title="Reiniciar chat"
           >
             <svg
@@ -268,16 +290,19 @@ export default function AssistantPage() {
                 d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99"
               />
             </svg>
+
             Reiniciar chat
           </Button>
-        </div>
+        </header>
 
-        {/* Ventana de chat */}
-        <div className="flex flex-col rounded-2xl border border-line bg-surface shadow-xs min-h-[540px] max-h-[75vh] sm:max-h-[78vh]">
-          {/* Lista de mensajes scrolleable */}
-          <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 sm:space-y-5">
+        <div className="flex min-h-135 max-h-[75vh] flex-col rounded-2xl border border-line bg-surface shadow-xs sm:max-h-[78vh]">
+          <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:space-y-5 sm:p-6">
             {messages.map((message) => (
-              <ChatMessageItem key={message.id} message={message} user={user} />
+              <ChatMessageItem
+                key={message.id}
+                message={message}
+                user={user}
+              />
             ))}
 
             {isTyping && <ChatTypingIndicator />}
@@ -285,47 +310,58 @@ export default function AssistantPage() {
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Banner de Rate Limit si está activo */}
           {rateLimitCooldown > 0 && (
-            <div className="px-4 sm:px-6 pt-2">
-              <ChatRateLimitBanner secondsRemaining={rateLimitCooldown} />
+            <div className="px-4 pt-2 sm:px-6">
+              <ChatRateLimitBanner
+                secondsRemaining={rateLimitCooldown}
+              />
             </div>
           )}
 
-          {/* Sugerencias contextuales y formulario de input */}
-          <div className="border-t border-line/80 bg-surface/90 p-4 sm:p-5 space-y-3 rounded-b-2xl">
-            {/* Sugerencias rápidas */}
+          <div className="space-y-3 rounded-b-2xl border-t border-line/80 bg-surface/90 p-4 sm:p-5">
             <ChatSuggestions
               suggestions={currentSuggestions}
               onSelect={(prompt) => handleSendMessage(prompt)}
               disabled={isTyping || rateLimitCooldown > 0}
             />
 
-            {/* Formulario de envío */}
-            <form onSubmit={handleSubmit} className="space-y-2">
-              <div className="flex items-end gap-2 rounded-xl border border-line bg-page p-2 focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20 transition-all">
+            <form
+              onSubmit={handleSubmit}
+              className="space-y-2"
+            >
+              <div className="flex items-end gap-2 rounded-xl border border-line bg-page p-2 transition-all focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20">
+                <label
+                  htmlFor="assistant-message"
+                  className="sr-only"
+                >
+                  Tu consulta financiera
+                </label>
+
                 <textarea
                   ref={inputRef}
+                  id="assistant-message"
+                  name="message"
                   value={input}
-                  onChange={(e) => setInput(e.target.value)}
+                  onChange={(event) => setInput(event.target.value)}
                   onKeyDown={handleKeyDown}
                   placeholder={
                     rateLimitCooldown > 0
                       ? `Esperando ${rateLimitCooldown}s para poder enviar...`
-                      : "Escribe tu consulta financiera... (Enter para enviar, Shift+Enter para nueva línea)"
+                      : "Escribí tu consulta financiera... (Enter para enviar, Shift+Enter para nueva línea)"
                   }
                   rows={2}
                   disabled={rateLimitCooldown > 0}
-                  className="flex-1 resize-none bg-transparent px-2 py-1 text-xs sm:text-sm text-ink placeholder:text-muted focus:outline-none disabled:opacity-50"
+                  className="min-w-0 flex-1 resize-none bg-transparent px-2 py-1 text-xs text-ink placeholder:text-muted focus:outline-none disabled:opacity-50 sm:text-sm"
                   maxLength={MAX_CHAT_MESSAGE_LENGTH}
                 />
 
                 <Button
                   type="submit"
                   disabled={isSendDisabled}
-                  className="h-10 px-4 rounded-lg bg-brand text-on-brand font-semibold text-xs sm:text-sm shrink-0 flex items-center gap-1.5 disabled:opacity-50 shadow-xs"
+                  className="flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-brand px-4 text-xs font-semibold text-on-brand shadow-xs disabled:opacity-50 sm:text-sm"
                 >
                   <span>Enviar</span>
+
                   <svg
                     className="size-4"
                     fill="none"
@@ -343,18 +379,22 @@ export default function AssistantPage() {
                 </Button>
               </div>
 
-              {/* Barra inferior: contador de caracteres y atajos */}
-              <div className="flex items-center justify-between text-[11px] text-muted px-1">
+              <div className="flex items-center justify-between gap-2 px-1 text-[11px] text-muted">
                 <span>
-                  Presiona <kbd className="font-sans px-1 py-0.5 rounded bg-surface-soft border border-line">Enter</kbd> para enviar
+                  Presioná{" "}
+                  <kbd className="rounded border border-line bg-surface-soft px-1 py-0.5 font-sans">
+                    Enter
+                  </kbd>{" "}
+                  para enviar
                 </span>
+
                 <span
                   className={
                     input.length >= MAX_CHAT_MESSAGE_LENGTH
-                      ? "text-danger font-semibold"
+                      ? "font-semibold text-danger"
                       : input.length > MAX_CHAT_MESSAGE_LENGTH * 0.8
-                      ? "text-warning font-medium"
-                      : "text-muted"
+                        ? "font-medium text-warning"
+                        : "text-muted"
                   }
                 >
                   {input.length}/{MAX_CHAT_MESSAGE_LENGTH}

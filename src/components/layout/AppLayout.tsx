@@ -16,7 +16,8 @@ interface AppLayoutProps {
 
 type NavigationIconName =
   | "home"
-  | "operate"
+  | "trade"
+  | "swap"
   | "movements"
   | "goals"
   | "assistant";
@@ -29,8 +30,8 @@ interface NavigationItem {
 
 const desktopNavigationItems: NavigationItem[] = [
   { label: "Inicio", to: "/dashboard", icon: "home" },
-  { label: "Comprar / Vender", to: "/trade", icon: "operate" },
-  { label: "Intercambiar", to: "/swap", icon: "operate" },
+  { label: "Comprar / Vender", to: "/trade", icon: "trade" },
+  { label: "Intercambiar", to: "/swap", icon: "swap" },
   { label: "Movimientos", to: "/movements", icon: "movements" },
   { label: "Metas de ahorro", to: "/goals", icon: "goals" },
   { label: "Asistente", to: "/assistant", icon: "assistant" },
@@ -38,8 +39,8 @@ const desktopNavigationItems: NavigationItem[] = [
 
 const mobileNavigationItems: NavigationItem[] = [
   { label: "Inicio", to: "/dashboard", icon: "home" },
-  { label: "Operar", to: "/trade", icon: "operate" },
-  { label: "Swap", to: "/swap", icon: "operate" },
+  { label: "Operar", to: "/trade", icon: "trade" },
+  { label: "Swap", to: "/swap", icon: "swap" },
   { label: "Movimientos", to: "/movements", icon: "movements" },
   { label: "Metas", to: "/goals", icon: "goals" },
   { label: "Asistente", to: "/assistant", icon: "assistant" },
@@ -54,10 +55,20 @@ function NavigationIcon({ name }: { name: NavigationIconName }) {
         <path d="M9 21v-8h6v8" />
       </>
     ),
-    operate: (
+    trade: (
       <>
-        <path d="M4 7h16m-4-4 4 4-4 4" />
-        <path d="M20 17H4m4-4-4 4 4 4" />
+        <path d="M8 3v14" />
+        <path d="m4 13 4 4 4-4" />
+        <path d="M16 21V7" />
+        <path d="m12 11 4-4 4 4" />
+      </>
+    ),
+    swap: (
+      <>
+        <path d="M20 7a8 8 0 0 0-13-2L4 8" />
+        <path d="M4 3v5h5" />
+        <path d="M4 17a8 8 0 0 0 13 2l3-3" />
+        <path d="M15 16h5v5" />
       </>
     ),
     movements: (
@@ -106,6 +117,29 @@ function Brand() {
   );
 }
 
+function SimulationNotice() {
+  return (
+    <span className="inline-flex max-w-full items-center gap-2 rounded-lg bg-surface-soft px-3 py-2 text-xs font-semibold text-ink">
+      <svg
+        viewBox="0 0 24 24"
+        width="15"
+        height="15"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        aria-hidden="true"
+        className="shrink-0"
+      >
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 11v6M12 7h.01" />
+      </svg>
+
+      <span>Simulación · Sin dinero real</span>
+    </span>
+  );
+}
+
 function DesktopNavigation() {
   return (
     <nav
@@ -128,6 +162,7 @@ function DesktopNavigation() {
           }
         >
           <NavigationIcon name={item.icon} />
+
           <span className="min-w-0 flex-1 truncate">
             {item.label}
           </span>
@@ -240,43 +275,21 @@ export function AppLayout({
         <div className="mt-8 min-w-0">
           <DesktopNavigation />
         </div>
-
-        <div className="mt-auto pt-8">
-          <p className="rounded-xl border border-line bg-page p-3 text-xs leading-relaxed text-muted">
-            Aprendé y explorá con saldos ficticios.
-          </p>
-        </div>
       </aside>
 
       <div className="min-w-0 lg:pl-64">
         <header className="border-b border-line bg-surface/80">
           <div className="mx-auto max-w-7xl px-3 py-3 sm:px-6 lg:px-8">
-            <div className="flex min-w-0 items-center justify-between gap-2">
-              <div className="shrink-0 lg:hidden">
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-3 lg:flex lg:justify-between">
+              <div className="min-w-0 lg:hidden">
                 <Brand />
               </div>
 
-              {/* Se oculta en móvil para compactar el encabezado. */}
-              <span className="hidden items-center gap-2 rounded-lg bg-surface-soft px-3 py-2 text-xs font-semibold text-ink lg:inline-flex">
-                <svg
-                  viewBox="0 0 24 24"
-                  width="15"
-                  height="15"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.7"
-                  strokeLinecap="round"
-                  aria-hidden="true"
-                  className="shrink-0"
-                >
-                  <circle cx="12" cy="12" r="9" />
-                  <path d="M12 11v6M12 7h.01" />
-                </svg>
+              <div className="col-span-2 row-start-2 min-w-0 justify-self-start lg:order-first">
+                <SimulationNotice />
+              </div>
 
-                Simulación · Sin dinero real
-              </span>
-
-              <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-3">
+              <div className="col-start-2 row-start-1 flex min-w-0 items-center justify-end gap-1 sm:gap-3 lg:ml-auto">
                 <NavLink
                   to="/profile"
                   aria-label={`Ver perfil de ${userName}`}
@@ -313,7 +326,10 @@ export function AppLayout({
                   className="shrink-0 text-sm"
                 >
                   <span className="sm:hidden">Salir</span>
-                  <span className="hidden sm:inline">Cerrar sesión</span>
+
+                  <span className="hidden sm:inline">
+                    Cerrar sesión
+                  </span>
                 </Button>
               </div>
             </div>
