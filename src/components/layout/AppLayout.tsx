@@ -18,6 +18,7 @@ type NavigationIconName =
   | "home"
   | "trade"
   | "swap"
+  | "transfer"
   | "movements"
   | "goals"
   | "assistant";
@@ -32,6 +33,7 @@ const desktopNavigationItems: NavigationItem[] = [
   { label: "Inicio", to: "/dashboard", icon: "home" },
   { label: "Comprar / Vender", to: "/trade", icon: "trade" },
   { label: "Intercambiar", to: "/swap", icon: "swap" },
+  { label: "Transferir", to: "/transfer", icon: "transfer" },
   { label: "Movimientos", to: "/movements", icon: "movements" },
   { label: "Metas de ahorro", to: "/goals", icon: "goals" },
   { label: "Asistente", to: "/assistant", icon: "assistant" },
@@ -41,6 +43,7 @@ const mobileNavigationItems: NavigationItem[] = [
   { label: "Inicio", to: "/dashboard", icon: "home" },
   { label: "Operar", to: "/trade", icon: "trade" },
   { label: "Swap", to: "/swap", icon: "swap" },
+  { label: "Transferir", to: "/transfer", icon: "transfer" },
   { label: "Movimientos", to: "/movements", icon: "movements" },
   { label: "Metas", to: "/goals", icon: "goals" },
   { label: "Asistente", to: "/assistant", icon: "assistant" },
@@ -69,6 +72,12 @@ function NavigationIcon({ name }: { name: NavigationIconName }) {
         <path d="M4 3v5h5" />
         <path d="M4 17a8 8 0 0 0 13 2l3-3" />
         <path d="M15 16h5v5" />
+      </>
+    ),
+    transfer: (
+      <>
+        <path d="M22 2 11 13" />
+        <path d="m22 2-7 20-4-9-9-4Z" />
       </>
     ),
     movements: (
@@ -178,7 +187,7 @@ function MobileNavigation() {
       aria-label="Navegación principal"
       className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(0,0,0,0.04)] backdrop-blur-md lg:hidden"
     >
-      <div className="mx-auto grid max-w-lg grid-cols-6 gap-0.5 px-1 py-1.5">
+      <div className="mx-auto grid max-w-lg grid-cols-7 gap-0.5 px-1 py-1.5">
         {mobileNavigationItems.map((item) => (
           <NavLink
             key={item.to}

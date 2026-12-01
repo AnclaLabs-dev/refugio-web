@@ -203,18 +203,44 @@ export default function DashboardPage() {
             </p>
           </div>
 
-          <Button
-            type="button"
-            variant="primary"
-            className="!py-2 !px-4 text-xs sm:text-sm font-bold rounded-xl shadow-xs"
-            onClick={() => {
-              setShowReloadModal(true);
-              setReloadNotice(null);
-              setReloadError(null);
-            }}
-          >
-            <span>+ Recargar saldo</span>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              className="!py-2 !px-4 text-xs sm:text-sm font-bold rounded-xl shadow-xs cursor-pointer"
+              onClick={() => navigate("/transfer")}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                width="16"
+                height="16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+                className="shrink-0"
+              >
+                <path d="M22 2 11 13" />
+                <path d="m22 2-7 20-4-9-9-4Z" />
+              </svg>
+              <span>Transferir</span>
+            </Button>
+
+            <Button
+              type="button"
+              variant="primary"
+              className="!py-2 !px-4 text-xs sm:text-sm font-bold rounded-xl shadow-xs cursor-pointer"
+              onClick={() => {
+                setShowReloadModal(true);
+                setReloadNotice(null);
+                setReloadError(null);
+              }}
+            >
+              <span>+ Recargar saldo</span>
+            </Button>
+          </div>
         </header>
 
         {/* Banner Hero */}
