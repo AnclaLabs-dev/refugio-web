@@ -1,5 +1,11 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import {
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+} from "react";
 import { Link } from "react-router-dom";
+
 import { AppLayout } from "../components/layout/AppLayout";
 import { Button } from "../components/ui/Button";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
@@ -10,7 +16,6 @@ import {
   type EmailStatus,
 } from "../services/history";
 
-// Tipos de filtro rápido
 type FilterCategory = "all" | "in" | "out" | "swap" | "transfer";
 
 interface TransactionModalProps {
@@ -20,6 +25,7 @@ interface TransactionModalProps {
 
 function formatRelativeTime(dateStr: string): string {
   const timestamp = Date.parse(dateStr);
+
   if (!Number.isFinite(timestamp)) return dateStr;
 
   const diffMs = Date.now() - timestamp;
@@ -29,14 +35,19 @@ function formatRelativeTime(dateStr: string): string {
   if (minutes < 60) return `Hace ${minutes} min`;
 
   const hours = Math.floor(minutes / 60);
+
   if (hours < 24) return `Hace ${hours} h`;
 
   const days = Math.floor(hours / 24);
+
   if (days === 1) return "Ayer";
   if (days < 30) return `Hace ${days} días`;
 
   const months = Math.floor(days / 30);
-  if (months < 12) return `Hace ${months} ${months === 1 ? "mes" : "meses"}`;
+
+  if (months < 12) {
+    return `Hace ${months} ${months === 1 ? "mes" : "meses"}`;
+  }
 
   return new Date(timestamp).toLocaleDateString("es-AR", {
     day: "2-digit",
@@ -47,7 +58,9 @@ function formatRelativeTime(dateStr: string): string {
 
 function formatExactDateTime(dateStr: string): string {
   const date = new Date(dateStr);
+
   if (Number.isNaN(date.getTime())) return dateStr;
+
   return new Intl.DateTimeFormat("es-AR", {
     day: "2-digit",
     month: "2-digit",
@@ -59,10 +72,17 @@ function formatExactDateTime(dateStr: string): string {
   }).format(date);
 }
 
-function formatAmount(amountStr?: string | null, currency?: string | null): string {
+function formatAmount(
+  amountStr?: string | null,
+  currency?: string | null,
+): string {
   if (!amountStr || !currency) return "";
+
   const num = Number(amountStr);
-  if (!Number.isFinite(num)) return `${amountStr} ${currency}`;
+
+  if (!Number.isFinite(num)) {
+    return `${amountStr} ${currency}`;
+  }
 
   if (currency === "ARS") {
     return new Intl.NumberFormat("es-AR", {
@@ -80,27 +100,30 @@ function formatAmount(amountStr?: string | null, currency?: string | null): stri
     }).format(num)}`;
   }
 
-  // BTC y cripto
   return `${new Intl.NumberFormat("en-US", {
     minimumFractionDigits: 4,
     maximumFractionDigits: 8,
   }).format(num)} ${currency}`;
 }
 
-// Infiere la fuente si el backend todavía no envía `rate_source`
 function inferRateSource(tx: HistoryTransaction): string {
   if (tx.rate_source) return tx.rate_source;
   if (!tx.rate) return "N/A";
-  if (tx.from?.currency === "BTC" || tx.to?.currency === "BTC" || tx.from?.currency === "USDT" || tx.to?.currency === "USDT") {
+
+  if (
+    tx.from?.currency === "BTC" ||
+    tx.to?.currency === "BTC" ||
+    tx.from?.currency === "USDT" ||
+    tx.to?.currency === "USDT"
+  ) {
     return "CoinGecko";
   }
+
   return "DolarApi";
 }
 
-// Infiere el estado del email si el backend todavía no envía `email_status`
 function inferEmailStatus(tx: HistoryTransaction): EmailStatus {
   if (tx.email_status) return tx.email_status;
-  // Como fallback para operaciones ya procesadas:
   return "SENT";
 }
 
@@ -109,9 +132,15 @@ function EmailStatusBadge({ status }: { status: EmailStatus }) {
     return (
       <span
         title="Email de confirmación enviado exitosamente"
-        className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 border border-emerald-200/50"
+        className="inline-flex items-center gap-1 rounded-md border border-emerald-200/50 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700"
       >
-        <svg viewBox="0 0 16 16" width="11" height="11" fill="currentColor" aria-hidden="true">
+        <svg
+          viewBox="0 0 16 16"
+          width="11"
+          height="11"
+          fill="currentColor"
+          aria-hidden="true"
+        >
           <path d="M13.854 3.646a.5.5 0 0 1 0 .708l-7 7a.5.5 0 0 1-.708 0l-3.5-3.5a.5.5 0 1 1 .708-.708L6.5 10.293l6.646-6.647a.5.5 0 0 1 .708 0z" />
         </svg>
         Email enviado
@@ -123,9 +152,15 @@ function EmailStatusBadge({ status }: { status: EmailStatus }) {
     return (
       <span
         title="El envío de email está en cola de procesamiento"
-        className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700 border border-amber-200/50"
+        className="inline-flex items-center gap-1 rounded-md border border-amber-200/50 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700"
       >
-        <svg viewBox="0 0 16 16" width="11" height="11" fill="currentColor" aria-hidden="true">
+        <svg
+          viewBox="0 0 16 16"
+          width="11"
+          height="11"
+          fill="currentColor"
+          aria-hidden="true"
+        >
           <path d="M8 3.5a.5.5 0 0 0-1 0V9a.5.5 0 0 0 .252.434l3.5 2a.5.5 0 0 0 .496-.868L8 8.71V3.5z" />
           <path d="M8 16A8 8 0 1 0 8 0a8 8 0 0 0 0 16zm7-8A7 7 0 1 1 1 8a7 7 0 0 1 14 0z" />
         </svg>
@@ -137,9 +172,15 @@ function EmailStatusBadge({ status }: { status: EmailStatus }) {
   return (
     <span
       title="Error en la entrega del email de comprobante"
-      className="inline-flex items-center gap-1 rounded-md bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700 border border-rose-200/50"
+      className="inline-flex items-center gap-1 rounded-md border border-rose-200/50 bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700"
     >
-      <svg viewBox="0 0 16 16" width="11" height="11" fill="currentColor" aria-hidden="true">
+      <svg
+        viewBox="0 0 16 16"
+        width="11"
+        height="11"
+        fill="currentColor"
+        aria-hidden="true"
+      >
         <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14zm0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16z" />
         <path d="M7.002 11a1 1 0 1 1 2 0 1 1 0 0 1-2 0zM7.1 4.995a.905.905 0 1 1 1.8 0l-.35 3.507a.552.552 0 0 1-1.1 0L7.1 4.995z" />
       </svg>
@@ -168,10 +209,15 @@ function getTxMetadata(tx: HistoryTransaction): {
 
   if (tx.type === "TRANSFER") {
     const isSent = tx.direction === "sent";
+    const counterparty =
+      tx.counterparty?.name ||
+      tx.counterparty?.alias ||
+      "usuario";
+
     return {
       title: isSent
-        ? `Transferencia a ${tx.counterparty?.name || tx.counterparty?.alias || "usuario"}`
-        : `Transferencia de ${tx.counterparty?.name || tx.counterparty?.alias || "usuario"}`,
+        ? `Transferencia a ${counterparty}`
+        : `Transferencia de ${counterparty}`,
       badgeLabel: isSent ? "Egreso" : "Ingreso",
       isPositive: !isSent,
       mainAmount: isSent
@@ -203,7 +249,6 @@ function getTxMetadata(tx: HistoryTransaction): {
     };
   }
 
-  // EXCHANGE / SWAP
   return {
     title: `Conversión ${tx.from?.currency} → ${tx.to?.currency}`,
     badgeLabel: "Conversión",
@@ -214,8 +259,10 @@ function getTxMetadata(tx: HistoryTransaction): {
   };
 }
 
-// Modal de Comprobante / Detalle
-function TransactionModal({ tx, onClose }: TransactionModalProps) {
+function TransactionModal({
+  tx,
+  onClose,
+}: TransactionModalProps) {
   const [copied, setCopied] = useState(false);
 
   if (!tx) return null;
@@ -235,94 +282,118 @@ function TransactionModal({ tx, onClose }: TransactionModalProps) {
       role="dialog"
       aria-modal="true"
       aria-labelledby="modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/40 backdrop-blur-xs animate-fadeIn"
+      className="animate-fadeIn fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-xs"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg rounded-2xl border border-line bg-surface p-6 shadow-xl sm:p-7 text-ink"
-        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-lg rounded-2xl border border-line bg-surface p-6 text-ink shadow-xl sm:p-7"
+        onClick={(event) => event.stopPropagation()}
       >
-        {/* Cabecera del comprobante */}
-        <div className="flex items-start justify-between border-b border-line pb-4 mb-5">
+        <div className="mb-5 flex items-start justify-between border-b border-line pb-4">
           <div className="flex items-center gap-3">
             <div
               className={`flex size-11 items-center justify-center rounded-xl text-lg font-bold shadow-2xs ${
                 meta.icon === "in"
                   ? "bg-emerald-50 text-emerald-600"
                   : meta.icon === "out"
-                  ? "bg-rose-50 text-rose-600"
-                  : "bg-brand-soft text-brand"
+                    ? "bg-rose-50 text-rose-600"
+                    : "bg-brand-soft text-brand"
               }`}
             >
-              {meta.icon === "in" ? "↓" : meta.icon === "out" ? "↑" : "⇄"}
+              {meta.icon === "in"
+                ? "↓"
+                : meta.icon === "out"
+                  ? "↑"
+                  : "⇄"}
             </div>
+
             <div>
-              <h3 id="modal-title" className="text-base font-extrabold text-ink leading-tight">
+              <h3
+                id="modal-title"
+                className="text-base leading-tight font-extrabold text-ink"
+              >
                 {meta.title}
               </h3>
-              <p className="text-xs text-muted mt-0.5">
-                {formatExactDateTime(tx.created_at)} ({formatRelativeTime(tx.created_at)})
+
+              <p className="mt-0.5 text-xs text-muted">
+                {formatExactDateTime(tx.created_at)} (
+                {formatRelativeTime(tx.created_at)})
               </p>
             </div>
           </div>
+
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-muted hover:bg-surface-soft hover:text-ink transition-colors"
+            className="rounded-lg p-1.5 text-muted transition-colors hover:bg-surface-soft hover:text-ink"
             aria-label="Cerrar detalle"
           >
             ✕
           </button>
         </div>
 
-        {/* Importes principales */}
-        <div className="rounded-xl bg-surface-soft p-4 mb-5 text-center">
-          <span className="text-xs font-semibold text-muted uppercase tracking-wider">
+        <div className="mb-5 rounded-xl bg-surface-soft p-4 text-center">
+          <span className="text-xs font-semibold tracking-wider text-muted uppercase">
             Monto de la operación
           </span>
+
           <p
-            className={`text-2xl font-black tabular-nums mt-1 ${
+            className={`mt-1 text-2xl font-black tabular-nums ${
               meta.isPositive ? "text-emerald-600" : "text-ink"
             }`}
           >
             {meta.mainAmount}
           </p>
+
           {meta.subAmount && (
-            <p className="text-xs font-semibold text-muted mt-1">
+            <p className="mt-1 text-xs font-semibold text-muted">
               Entregado: {meta.subAmount}
             </p>
           )}
         </div>
 
-        {/* Grilla de Metadatos Core */}
-        <div className="space-y-3 text-xs divide-y divide-line/60">
+        <div className="space-y-3 divide-y divide-line/60 text-xs">
           <div className="flex items-center justify-between pt-2">
-            <span className="text-muted font-medium">Estado del email:</span>
+            <span className="font-medium text-muted">
+              Estado del email:
+            </span>
             <EmailStatusBadge status={emailStatus} />
           </div>
 
           <div className="flex items-center justify-between pt-2">
-            <span className="text-muted font-medium">Tipo de operación:</span>
-            <span className="font-bold text-ink uppercase">{tx.type}</span>
+            <span className="font-medium text-muted">
+              Tipo de operación:
+            </span>
+            <span className="font-bold text-ink uppercase">
+              {tx.type}
+            </span>
           </div>
 
           {tx.rate && (
             <div className="flex items-center justify-between pt-2">
-              <span className="text-muted font-medium">Tasa de cambio aplicada:</span>
-              <span className="font-bold text-ink tabular-nums">{tx.rate}</span>
+              <span className="font-medium text-muted">
+                Tasa de cambio aplicada:
+              </span>
+              <span className="font-bold text-ink tabular-nums">
+                {tx.rate}
+              </span>
             </div>
           )}
 
           <div className="flex items-center justify-between pt-2">
-            <span className="text-muted font-medium">Fuente de cotización:</span>
-            <span className="font-semibold text-ink bg-surface-soft px-2 py-0.5 rounded border border-line">
+            <span className="font-medium text-muted">
+              Fuente de cotización:
+            </span>
+            <span className="rounded border border-line bg-surface-soft px-2 py-0.5 font-semibold text-ink">
               {source}
             </span>
           </div>
 
           {tx.rate_fetched_at && (
             <div className="flex items-center justify-between pt-2">
-              <span className="text-muted font-medium">Antigüedad de la tasa:</span>
+              <span className="font-medium text-muted">
+                Antigüedad de la tasa:
+              </span>
               <span className="font-medium text-ink">
                 {formatRelativeTime(tx.rate_fetched_at)}
               </span>
@@ -331,41 +402,58 @@ function TransactionModal({ tx, onClose }: TransactionModalProps) {
 
           {tx.from && (
             <div className="flex items-center justify-between pt-2">
-              <span className="text-muted font-medium">Saldo posterior ({tx.from.currency}):</span>
+              <span className="font-medium text-muted">
+                Saldo posterior ({tx.from.currency}):
+              </span>
               <span className="font-bold text-ink tabular-nums">
-                {formatAmount(tx.from.balance_after, tx.from.currency)}
+                {formatAmount(
+                  tx.from.balance_after,
+                  tx.from.currency,
+                )}
               </span>
             </div>
           )}
 
           {tx.to && (
             <div className="flex items-center justify-between pt-2">
-              <span className="text-muted font-medium">Saldo posterior ({tx.to.currency}):</span>
+              <span className="font-medium text-muted">
+                Saldo posterior ({tx.to.currency}):
+              </span>
               <span className="font-bold text-ink tabular-nums">
-                {formatAmount(tx.to.balance_after, tx.to.currency)}
+                {formatAmount(
+                  tx.to.balance_after,
+                  tx.to.currency,
+                )}
               </span>
             </div>
           )}
 
           {tx.counterparty && (
             <div className="flex items-center justify-between pt-2">
-              <span className="text-muted font-medium">Contraparte:</span>
+              <span className="font-medium text-muted">
+                Contraparte:
+              </span>
               <span className="font-bold text-ink">
-                {tx.counterparty.name || ""} ({tx.counterparty.alias})
+                {tx.counterparty.name || ""} (
+                {tx.counterparty.alias})
               </span>
             </div>
           )}
 
           <div className="flex items-center justify-between pt-2">
-            <span className="text-muted font-medium">ID de transacción:</span>
+            <span className="font-medium text-muted">
+              ID de transacción:
+            </span>
+
             <div className="flex items-center gap-1.5">
-              <code className="font-mono text-[11px] text-muted truncate max-w-[160px] sm:max-w-[200px]">
+              <code className="max-w-40 truncate font-mono text-[11px] text-muted sm:max-w-50">
                 {tx.id}
               </code>
+
               <button
                 type="button"
                 onClick={handleCopyId}
-                className="text-[11px] text-brand hover:underline font-semibold"
+                className="text-[11px] font-semibold text-brand hover:underline"
               >
                 {copied ? "¡Copiado!" : "Copiar"}
               </button>
@@ -374,7 +462,12 @@ function TransactionModal({ tx, onClose }: TransactionModalProps) {
         </div>
 
         <div className="mt-6 flex justify-end">
-          <Button type="button" variant="secondary" onClick={onClose} className="!py-2 !px-4 text-xs">
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={onClose}
+            className="px-4! py-2! text-xs"
+          >
             Cerrar
           </Button>
         </div>
@@ -383,87 +476,136 @@ function TransactionModal({ tx, onClose }: TransactionModalProps) {
   );
 }
 
-// Datos de demostración enriquecidos para cuando la billetera aún no tiene movimientos en el back
 const DEMO_TRANSACTIONS: HistoryTransaction[] = [
   {
     id: "tx-demo-1",
     type: "DEPOSIT",
     direction: null,
     from: null,
-    to: { currency: "ARS", amount: "150000.00", balance_after: "150000.00" },
+    to: {
+      currency: "ARS",
+      amount: "150000.00",
+      balance_after: "150000.00",
+    },
     rate: null,
     rate_source: "DolarApi",
     email_status: "SENT",
     counterparty: null,
-    created_at: new Date(Date.now() - 1000 * 60 * 15).toISOString(), // Hace 15 min
+    created_at: new Date(
+      Date.now() - 1000 * 60 * 15,
+    ).toISOString(),
   },
   {
     id: "tx-demo-2",
     type: "BUY",
     direction: null,
-    from: { currency: "ARS", amount: "59000.00", balance_after: "91000.00" },
-    to: { currency: "USD", amount: "50.00", balance_after: "50.00" },
+    from: {
+      currency: "ARS",
+      amount: "59000.00",
+      balance_after: "91000.00",
+    },
+    to: {
+      currency: "USD",
+      amount: "50.00",
+      balance_after: "50.00",
+    },
     rate: "1180.00",
     rate_source: "DolarApi",
-    rate_fetched_at: new Date(Date.now() - 1000 * 60 * 20).toISOString(),
+    rate_fetched_at: new Date(
+      Date.now() - 1000 * 60 * 20,
+    ).toISOString(),
     email_status: "SENT",
     counterparty: null,
-    created_at: new Date(Date.now() - 1000 * 60 * 120).toISOString(), // Hace 2 horas
+    created_at: new Date(
+      Date.now() - 1000 * 60 * 120,
+    ).toISOString(),
   },
   {
     id: "tx-demo-3",
     type: "EXCHANGE",
     direction: null,
-    from: { currency: "USD", amount: "25.00", balance_after: "25.00" },
-    to: { currency: "BTC", amount: "0.00026", balance_after: "0.00026" },
+    from: {
+      currency: "USD",
+      amount: "25.00",
+      balance_after: "25.00",
+    },
+    to: {
+      currency: "BTC",
+      amount: "0.00026",
+      balance_after: "0.00026",
+    },
     rate: "96150.00",
     rate_source: "CoinGecko",
-    rate_fetched_at: new Date(Date.now() - 1000 * 60 * 60 * 5).toISOString(),
+    rate_fetched_at: new Date(
+      Date.now() - 1000 * 60 * 60 * 5,
+    ).toISOString(),
     email_status: "PENDING",
     counterparty: null,
-    created_at: new Date(Date.now() - 1000 * 60 * 60 * 5).toISOString(), // Hace 5 horas
+    created_at: new Date(
+      Date.now() - 1000 * 60 * 60 * 5,
+    ).toISOString(),
   },
   {
     id: "tx-demo-4",
     type: "TRANSFER",
     direction: "sent",
-    from: { currency: "ARS", amount: "10000.00", balance_after: "81000.00" },
+    from: {
+      currency: "ARS",
+      amount: "10000.00",
+      balance_after: "81000.00",
+    },
     to: null,
     rate: null,
     email_status: "SENT",
-    counterparty: { name: "Martín Gómez", alias: "martin.refugio" },
-    created_at: new Date(Date.now() - 1000 * 60 * 60 * 26).toISOString(), // Ayer
+    counterparty: {
+      name: "Martín Gómez",
+      alias: "martin.refugio",
+    },
+    created_at: new Date(
+      Date.now() - 1000 * 60 * 60 * 26,
+    ).toISOString(),
   },
   {
     id: "tx-demo-5",
     type: "TRANSFER",
     direction: "received",
     from: null,
-    to: { currency: "USDT", amount: "15.00", balance_after: "15.00" },
+    to: {
+      currency: "USDT",
+      amount: "15.00",
+      balance_after: "15.00",
+    },
     rate: null,
     email_status: "SENT",
-    counterparty: { name: "Sofía Romero", alias: "sofia.crypto" },
-    created_at: new Date(Date.now() - 1000 * 60 * 60 * 72).toISOString(), // Hace 3 días
+    counterparty: {
+      name: "Sofía Romero",
+      alias: "sofia.crypto",
+    },
+    created_at: new Date(
+      Date.now() - 1000 * 60 * 60 * 72,
+    ).toISOString(),
   },
 ];
 
 export default function MovementsPage() {
   useDocumentTitle("Historial de Movimientos | Refugio");
 
-  const [transactions, setTransactions] = useState<HistoryTransaction[]>([]);
+  const [transactions, setTransactions] = useState<
+    HistoryTransaction[]
+  >([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Filtros activos
-  const [activeCategory, setActiveCategory] = useState<FilterCategory>("all");
-  const [currencyFilter, setCurrencyFilter] = useState<string>("ALL");
-  const [selectedTx, setSelectedTx] = useState<HistoryTransaction | null>(null);
+  const [activeCategory, setActiveCategory] =
+    useState<FilterCategory>("all");
+  const [currencyFilter, setCurrencyFilter] = useState("ALL");
+  const [selectedTx, setSelectedTx] =
+    useState<HistoryTransaction | null>(null);
   const [usingDemoData, setUsingDemoData] = useState(false);
 
-  // Mapear FilterCategory a parámetros de backend
   const buildFilters = useCallback(
     (cursor?: string): HistoryFilters => {
       const filters: HistoryFilters = {
@@ -482,12 +624,16 @@ export default function MovementsPage() {
       }
 
       if (currencyFilter !== "ALL") {
-        filters.currency = currencyFilter as "ARS" | "USD" | "USDT" | "BTC";
+        filters.currency = currencyFilter as
+          | "ARS"
+          | "USD"
+          | "USDT"
+          | "BTC";
       }
 
       return filters;
     },
-    [activeCategory, currencyFilter]
+    [activeCategory, currencyFilter],
   );
 
   useEffect(() => {
@@ -506,6 +652,7 @@ export default function MovementsPage() {
             setNextCursor(null);
             setUsingDemoData(true);
           }
+
           setLoading(false);
         }
       })
@@ -525,9 +672,8 @@ export default function MovementsPage() {
   const handleRefresh = () => {
     setRefreshing(true);
     setError(null);
-    const filters = buildFilters();
 
-    getTransactions(filters)
+    getTransactions(buildFilters())
       .then((data) => {
         if (data.transactions.length > 0) {
           setTransactions(data.transactions);
@@ -550,12 +696,15 @@ export default function MovementsPage() {
 
   const handleLoadMore = () => {
     if (!nextCursor || loadingMore) return;
-    setLoadingMore(true);
-    const filters = buildFilters(nextCursor);
 
-    getTransactions(filters)
+    setLoadingMore(true);
+
+    getTransactions(buildFilters(nextCursor))
       .then((data) => {
-        setTransactions((prev) => [...prev, ...data.transactions]);
+        setTransactions((previous) => [
+          ...previous,
+          ...data.transactions,
+        ]);
         setNextCursor(data.next_cursor);
       })
       .catch(() => {
@@ -566,98 +715,142 @@ export default function MovementsPage() {
       });
   };
 
-  // Filtrado reactivo en local para modo demostración o afinamiento
   const filteredTransactions = useMemo(() => {
     if (!usingDemoData) return transactions;
 
     return transactions.filter((tx) => {
-      if (activeCategory === "in" && tx.type !== "DEPOSIT" && tx.direction !== "received") return false;
-      if (activeCategory === "out" && tx.direction !== "sent") return false;
-      if (activeCategory === "swap" && !["BUY", "SELL", "EXCHANGE"].includes(tx.type)) return false;
-      if (activeCategory === "transfer" && tx.type !== "TRANSFER") return false;
+      if (
+        activeCategory === "in" &&
+        tx.type !== "DEPOSIT" &&
+        tx.direction !== "received"
+      ) {
+        return false;
+      }
+
+      if (
+        activeCategory === "out" &&
+        tx.direction !== "sent"
+      ) {
+        return false;
+      }
+
+      if (
+        activeCategory === "swap" &&
+        !["BUY", "SELL", "EXCHANGE"].includes(tx.type)
+      ) {
+        return false;
+      }
+
+      if (
+        activeCategory === "transfer" &&
+        tx.type !== "TRANSFER"
+      ) {
+        return false;
+      }
 
       if (currencyFilter !== "ALL") {
-        const hasCurr = tx.from?.currency === currencyFilter || tx.to?.currency === currencyFilter;
-        if (!hasCurr) return false;
+        const hasCurrency =
+          tx.from?.currency === currencyFilter ||
+          tx.to?.currency === currencyFilter;
+
+        if (!hasCurrency) return false;
       }
+
       return true;
     });
-  }, [transactions, activeCategory, currencyFilter, usingDemoData]);
+  }, [
+    transactions,
+    activeCategory,
+    currencyFilter,
+    usingDemoData,
+  ]);
 
   return (
     <AppLayout>
       <div className="relative mx-auto min-w-0 max-w-5xl space-y-6">
-        {/* Encabezado */}
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2.5">
-              <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl text-ink">
-                Historial de Movimientos
-              </h1>
-            </div>
-            <p className="text-xs sm:text-sm text-muted mt-1">
-              Registro detallado con tipo, montos, tasa de cambio, fuente, antigüedad y comprobantes por email.
+        <header className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
+              Historial de Movimientos
+            </h1>
+
+            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted sm:text-base">
+              Registro detallado con tipo, montos, tasa de cambio,
+              fuente, antigüedad y comprobantes por email.
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={handleRefresh}
-              disabled={loading || refreshing}
-              className="!py-2 !px-3.5 text-xs font-semibold rounded-xl flex items-center gap-1.5"
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={handleRefresh}
+            disabled={loading || refreshing}
+            className="flex shrink-0 items-center gap-1.5 rounded-xl px-3.5! py-2! text-xs font-semibold"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="14"
+              height="14"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+              className={refreshing ? "animate-spin" : ""}
             >
-              <svg
-                viewBox="0 0 24 24"
-                width="14"
-                height="14"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className={refreshing ? "animate-spin" : ""}
-              >
-                <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-                <path d="M3 3v5h5" />
-                <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
-                <path d="M16 21h5v-5" />
-              </svg>
-              <span>{refreshing ? "Actualizando..." : "Refrescar"}</span>
-            </Button>
-          </div>
+              <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+              <path d="M3 3v5h5" />
+              <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+              <path d="M16 21h5v-5" />
+            </svg>
+
+            <span>
+              {refreshing ? "Actualizando..." : "Refrescar"}
+            </span>
+          </Button>
         </header>
 
         {error && (
-          <div className="rounded-xl border border-line bg-surface-soft/60 px-4 py-2.5 text-xs text-muted flex items-center justify-between">
+          <div className="flex items-center justify-between rounded-xl border border-line bg-surface-soft/60 px-4 py-2.5 text-xs text-muted">
             <span>{error}</span>
+
             <button
               type="button"
               onClick={() => setError(null)}
-              className="text-muted hover:text-ink font-bold"
+              className="font-bold text-muted hover:text-ink"
+              aria-label="Cerrar mensaje"
             >
               ✕
             </button>
           </div>
         )}
 
-        {/* Aviso informativo cuando se muestran registros de muestra */}
         {usingDemoData && (
-          <div className="flex items-start sm:items-center gap-2.5 rounded-xl border border-line bg-surface-soft/80 px-4 py-2.5 text-xs text-muted shadow-2xs">
-            <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true" className="shrink-0 text-brand mt-0.5 sm:mt-0">
+          <div className="flex items-start gap-2.5 rounded-xl border border-line bg-surface-soft/80 px-4 py-2.5 text-xs text-muted shadow-2xs sm:items-center">
+            <svg
+              viewBox="0 0 16 16"
+              width="14"
+              height="14"
+              fill="currentColor"
+              aria-hidden="true"
+              className="mt-0.5 shrink-0 text-brand sm:mt-0"
+            >
               <path d="M8 1a7 7 0 1 0 7 7A7.008 7.008 0 0 0 8 1Zm0 12.5A5.5 5.5 0 1 1 13.5 8 5.506 5.506 0 0 1 8 13.5ZM8 4.25a.875.875 0 1 0 .875.875A.875.875 0 0 0 8 4.25ZM7.25 7h1.5v4.5h-1.5Z" />
             </svg>
+
             <span>
-              <strong className="text-ink font-semibold">Movimientos de ejemplo:</strong> Aún no registrás operaciones reales con estos filtros en tu cuenta. Mostramos estos registros de muestra para ilustrar el formato visual del historial.
+              <strong className="font-semibold text-ink">
+                Movimientos de ejemplo:
+              </strong>{" "}
+              Mostramos registros de muestra para ilustrar el formato
+              visual del historial.
             </span>
           </div>
         )}
 
-        {/* Barra de Filtros */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-          {/* Categorías de Flujo */}
-          <div className="flex items-center gap-1 overflow-x-auto rounded-xl bg-surface-soft p-1 border border-line/40">
+        <div className="flex flex-col items-stretch justify-between gap-3 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-1 overflow-x-auto rounded-xl border border-line/40 bg-surface-soft p-1">
             {[
               { id: "all", label: "Todos" },
               { id: "in", label: "Ingresos" },
@@ -668,8 +861,11 @@ export default function MovementsPage() {
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveCategory(tab.id as FilterCategory)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-all whitespace-nowrap ${
+                aria-pressed={activeCategory === tab.id}
+                onClick={() => {
+                  setActiveCategory(tab.id as FilterCategory);
+                }}
+                className={`rounded-lg px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-all ${
                   activeCategory === tab.id
                     ? "bg-surface text-ink shadow-2xs"
                     : "text-muted hover:text-ink"
@@ -680,13 +876,22 @@ export default function MovementsPage() {
             ))}
           </div>
 
-          {/* Selector de Moneda */}
           <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-muted">Moneda:</span>
+            <label
+              htmlFor="movements-currency"
+              className="text-xs font-semibold text-muted"
+            >
+              Moneda:
+            </label>
+
             <select
+              id="movements-currency"
+              name="currency"
               value={currencyFilter}
-              onChange={(e) => setCurrencyFilter(e.target.value)}
-              className="rounded-xl border border-line bg-surface px-3 py-1.5 text-xs font-bold text-ink shadow-2xs focus:outline-hidden focus:border-brand"
+              onChange={(event) => {
+                setCurrencyFilter(event.target.value);
+              }}
+              className="rounded-xl border border-line bg-surface px-3 py-1.5 text-xs font-bold text-ink shadow-2xs focus:border-brand focus:outline-hidden"
             >
               <option value="ALL">Todas las monedas</option>
               <option value="ARS">ARS ($)</option>
@@ -697,22 +902,26 @@ export default function MovementsPage() {
           </div>
         </div>
 
-        {/* Lista de Transacciones */}
-        <div className="rounded-2xl border border-line bg-surface overflow-hidden shadow-xs divide-y divide-line">
+        <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface shadow-xs">
           {loading && transactions.length === 0 ? (
-            <div className="p-8 space-y-4">
-              {[1, 2, 3, 4].map((i) => (
-                <div key={i} className="flex items-center justify-between animate-pulse">
+            <div className="space-y-4 p-8">
+              {[1, 2, 3, 4].map((item) => (
+                <div
+                  key={item}
+                  className="flex animate-pulse items-center justify-between"
+                >
                   <div className="flex items-center gap-3">
                     <div className="size-10 rounded-xl bg-surface-soft" />
+
                     <div className="space-y-1.5">
-                      <div className="h-4 w-36 bg-surface-soft rounded" />
-                      <div className="h-3 w-24 bg-surface-soft rounded" />
+                      <div className="h-4 w-36 rounded bg-surface-soft" />
+                      <div className="h-3 w-24 rounded bg-surface-soft" />
                     </div>
                   </div>
+
                   <div className="space-y-1.5 text-right">
-                    <div className="h-4 w-28 bg-surface-soft rounded ml-auto" />
-                    <div className="h-3 w-16 bg-surface-soft rounded ml-auto" />
+                    <div className="ml-auto h-4 w-28 rounded bg-surface-soft" />
+                    <div className="ml-auto h-3 w-16 rounded bg-surface-soft" />
                   </div>
                 </div>
               ))}
@@ -720,7 +929,15 @@ export default function MovementsPage() {
           ) : filteredTransactions.length === 0 ? (
             <div className="p-12 text-center">
               <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-2xl bg-surface-soft text-muted">
-                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2">
+                <svg
+                  viewBox="0 0 24 24"
+                  width="24"
+                  height="24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  aria-hidden="true"
+                >
                   <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
                   <path d="M14 2v6h6" />
                   <path d="M16 13H8" />
@@ -728,15 +945,21 @@ export default function MovementsPage() {
                   <path d="M10 9H8" />
                 </svg>
               </div>
-              <h3 className="text-sm font-bold text-ink">No hay movimientos registrados</h3>
-              <p className="text-xs text-muted mt-1 max-w-sm mx-auto">
-                No encontramos operaciones que coincidan con los filtros aplicados.
+
+              <h3 className="text-sm font-bold text-ink">
+                No hay movimientos registrados
+              </h3>
+
+              <p className="mx-auto mt-1 max-w-sm text-xs text-muted">
+                No encontramos operaciones que coincidan con los
+                filtros aplicados.
               </p>
+
               <div className="mt-4 flex items-center justify-center gap-2">
                 <Button
                   type="button"
                   variant="secondary"
-                  className="!py-1.5 !px-3 text-xs"
+                  className="px-3! py-1.5! text-xs"
                   onClick={() => {
                     setActiveCategory("all");
                     setCurrencyFilter("ALL");
@@ -744,10 +967,12 @@ export default function MovementsPage() {
                 >
                   Limpiar filtros
                 </Button>
-                <Link to="/trade">
-                  <Button type="button" variant="primary" className="!py-1.5 !px-3 text-xs">
-                    Operar ahora
-                  </Button>
+
+                <Link
+                  to="/trade"
+                  className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand px-3 py-1.5 text-xs font-bold text-on-brand hover:bg-brand-hover"
+                >
+                  Operar ahora
                 </Link>
               </div>
             </div>
@@ -763,48 +988,60 @@ export default function MovementsPage() {
                   onClick={() => setSelectedTx(tx)}
                   role="button"
                   tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") setSelectedTx(tx);
+                  onKeyDown={(event) => {
+                    if (
+                      event.key === "Enter" ||
+                      event.key === " "
+                    ) {
+                      event.preventDefault();
+                      setSelectedTx(tx);
+                    }
                   }}
-                  className="flex flex-col sm:flex-row sm:items-center justify-between p-4 hover:bg-surface-soft/40 transition-colors cursor-pointer gap-3 sm:gap-4 group"
+                  className="group flex cursor-pointer flex-col justify-between gap-3 p-4 transition-colors hover:bg-surface-soft/40 sm:flex-row sm:items-center sm:gap-4"
                 >
-                  {/* Lado izquierdo: Icono e Info Principal */}
-                  <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="flex min-w-0 items-center gap-3.5">
                     <div
                       className={`flex size-10 shrink-0 items-center justify-center rounded-xl text-base font-bold shadow-2xs transition-transform group-hover:scale-105 ${
                         meta.icon === "in"
                           ? "bg-emerald-50 text-emerald-600"
                           : meta.icon === "out"
-                          ? "bg-rose-50 text-rose-600"
-                          : "bg-brand-soft text-brand"
+                            ? "bg-rose-50 text-rose-600"
+                            : "bg-brand-soft text-brand"
                       }`}
                     >
-                      {meta.icon === "in" ? "↓" : meta.icon === "out" ? "↑" : "⇄"}
+                      {meta.icon === "in"
+                        ? "↓"
+                        : meta.icon === "out"
+                          ? "↑"
+                          : "⇄"}
                     </div>
 
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h4 className="text-sm font-bold text-ink truncate group-hover:text-brand transition-colors">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h4 className="truncate text-sm font-bold text-ink transition-colors group-hover:text-brand">
                           {meta.title}
                         </h4>
+
                         <span className="rounded bg-surface-soft px-1.5 py-0.5 text-[10px] font-semibold text-muted">
                           {meta.badgeLabel}
                         </span>
                       </div>
 
-                      {/* Metadatos secundarios: Antigüedad, Tasa, Fuente */}
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted mt-0.5">
-                        <span className="relative group/time inline-flex items-center">
-                          <span className="cursor-help underline decoration-dotted decoration-muted/40 underline-offset-2 hover:text-ink transition-colors">
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
+                        <span className="group/time relative inline-flex items-center">
+                          <span className="cursor-help underline decoration-muted/40 decoration-dotted underline-offset-2 transition-colors hover:text-ink">
                             {formatRelativeTime(tx.created_at)}
                           </span>
-                          <span className="pointer-events-none absolute bottom-full left-0 mb-1.5 hidden group-hover/time:flex flex-col items-center z-30">
-                            <span className="rounded-lg bg-charcoal px-2.5 py-1 text-[11px] font-semibold text-white shadow-xl whitespace-nowrap backdrop-blur-xs">
+
+                          <span className="pointer-events-none absolute bottom-full left-0 z-30 mb-1.5 hidden flex-col items-center group-hover/time:flex">
+                            <span className="rounded-lg bg-charcoal px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-white shadow-xl backdrop-blur-xs">
                               {formatExactDateTime(tx.created_at)}
                             </span>
-                            <span className="size-1.5 -mt-0.5 rotate-45 bg-charcoal" />
+
+                            <span className="-mt-0.5 size-1.5 rotate-45 bg-charcoal" />
                           </span>
                         </span>
+
                         {tx.rate && (
                           <>
                             <span>•</span>
@@ -813,24 +1050,29 @@ export default function MovementsPage() {
                             </span>
                           </>
                         )}
+
                         <span>•</span>
-                        <span className="text-muted/80">{source}</span>
+                        <span className="text-muted/80">
+                          {source}
+                        </span>
                       </div>
                     </div>
                   </div>
 
-                  {/* Lado derecho: Montos y Estado del Email */}
-                  <div className="flex items-center justify-between sm:justify-end sm:text-right gap-3 shrink-0">
+                  <div className="flex shrink-0 items-center justify-between gap-3 sm:justify-end sm:text-right">
                     <EmailStatusBadge status={emailStatus} />
 
                     <div>
                       <p
                         className={`text-sm font-bold tabular-nums ${
-                          meta.isPositive ? "text-emerald-600" : "text-ink"
+                          meta.isPositive
+                            ? "text-emerald-600"
+                            : "text-ink"
                         }`}
                       >
                         {meta.mainAmount}
                       </p>
+
                       {meta.subAmount && (
                         <p className="text-[11px] font-medium text-muted tabular-nums">
                           {meta.subAmount}
@@ -844,7 +1086,6 @@ export default function MovementsPage() {
           )}
         </div>
 
-        {/* Paginación / Cargar más */}
         {nextCursor && (
           <div className="flex justify-center pt-2">
             <Button
@@ -852,15 +1093,19 @@ export default function MovementsPage() {
               variant="secondary"
               onClick={handleLoadMore}
               disabled={loadingMore}
-              className="!py-2 !px-5 text-xs font-bold rounded-xl"
+              className="rounded-xl px-5! py-2! text-xs font-bold"
             >
-              {loadingMore ? "Cargando más..." : "Cargar más movimientos"}
+              {loadingMore
+                ? "Cargando más..."
+                : "Cargar más movimientos"}
             </Button>
           </div>
         )}
 
-        {/* Modal de Detalle */}
-        <TransactionModal tx={selectedTx} onClose={() => setSelectedTx(null)} />
+        <TransactionModal
+          tx={selectedTx}
+          onClose={() => setSelectedTx(null)}
+        />
       </div>
     </AppLayout>
   );
