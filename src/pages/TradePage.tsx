@@ -130,22 +130,17 @@ function getConfirmationError(error: unknown): string {
     }
 
     if (error.status === 503) {
-      return "El servicio de cotizaciones no está disponible. Conservamos la operación para reintentar con la misma clave.";
+      return "El servicio de cotizaciones no está disponible. Conservamos la operación para reintentar con los mismos datos.";
     }
 
-    if (
-      error.status === 400 ||
-      error.status === 404 ||
-      error.status === 409 ||
-      error.status === 422
-    ) {
+    if ([400, 404, 409, 422].includes(error.status)) {
       return error.message;
     }
   }
 
   return (
     "No pudimos confirmar el resultado de la solicitud. " +
-    "Reintentá esta misma operación; no se generará una clave nueva."
+    "Recuperá la operación pendiente antes de iniciar otra."
   );
 }
 
@@ -198,7 +193,7 @@ function removePending(storageKey: string) {
   try {
     sessionStorage.removeItem(storageKey);
   } catch {
-    // Un problema de almacenamiento no cambia el resultado del backend.
+    // El resultado del backend no depende de este borrado.
   }
 }
 
@@ -247,6 +242,7 @@ function TradeContent({ userId }: { userId: string | null }) {
   const amountInput = useRef<HTMLInputElement>(null);
   const previewHeading = useRef<HTMLHeadingElement>(null);
   const resultHeading = useRef<HTMLHeadingElement>(null);
+
   const quoteController = useRef<AbortController | null>(null);
   const quotePending = useRef(false);
   const confirmationPending = useRef(false);
@@ -255,6 +251,12 @@ function TradeContent({ userId }: { userId: string | null }) {
   const from: TradeCurrency = mode === "buy" ? fiat : crypto;
   const to: TradeCurrency = mode === "buy" ? crypto : fiat;
   const locked = quoting || confirming || pending !== null;
+
+  const sourceCurrencies =
+    mode === "buy" ? fiatCurrencies : cryptoCurrencies;
+
+  const destinationCurrencies =
+    mode === "buy" ? cryptoCurrencies : fiatCurrencies;
 
   const sourceBalance = balances.find(
     (balance) => balance.currency_code === from,
@@ -325,10 +327,46 @@ function TradeContent({ userId }: { userId: string | null }) {
     setResult(null);
   }
 
+  function editOperation() {
+    if (locked) return;
+
+    clearPreview();
+
+    window.requestAnimationFrame(() => {
+      amountInput.current?.focus();
+    });
+  }
+
   function changeMode(nextMode: TradeMode) {
     if (locked) return;
 
     setMode(nextMode);
+    setAmount("");
+    clearPreview();
+  }
+
+  function changeSource(currency: string) {
+    if (locked) return;
+
+    if (mode === "buy") {
+      setFiat(currency as FiatCurrency);
+    } else {
+      setCrypto(currency as CryptoCurrency);
+    }
+
+    setAmount("");
+    clearPreview();
+  }
+
+  function changeDestination(currency: string) {
+    if (locked) return;
+
+    if (mode === "buy") {
+      setCrypto(currency as CryptoCurrency);
+    } else {
+      setFiat(currency as FiatCurrency);
+    }
+
     setAmount("");
     clearPreview();
   }
@@ -349,11 +387,18 @@ function TradeContent({ userId }: { userId: string | null }) {
       return;
     }
 
-    clearPreview();
+    // Se conserva la vista previa anterior durante la actualización.
+    // Si la consulta falla, se descarta y vuelve a abrirse el formulario.
+    setAccepted(false);
+    setAmountError("");
+    setRequestError("");
+    setConfirmationError("");
+    setResult(null);
 
     const normalizedAmount = amount.trim().replace(",", ".");
 
     if (!/^\d+(?:\.\d+)?$/.test(normalizedAmount)) {
+      setQuote(null);
       showAmountError(
         "Ingresá un monto válido, sin separadores de miles. Podés usar coma o punto decimal.",
       );
@@ -361,11 +406,13 @@ function TradeContent({ userId }: { userId: string | null }) {
     }
 
     if (!/[1-9]/.test(normalizedAmount)) {
+      setQuote(null);
       showAmountError("El monto debe ser mayor que cero.");
       return;
     }
 
     if (!sourceBalance || walletStatus !== "success") {
+      setQuote(null);
       setRequestError(
         "Necesitamos consultar tu saldo antes de continuar.",
       );
@@ -375,6 +422,7 @@ function TradeContent({ userId }: { userId: string | null }) {
     const decimals = normalizedAmount.split(".")[1]?.length ?? 0;
 
     if (decimals > sourceBalance.decimals) {
+      setQuote(null);
       showAmountError(
         `${from} admite hasta ${sourceBalance.decimals} decimales.`,
       );
@@ -382,6 +430,7 @@ function TradeContent({ userId }: { userId: string | null }) {
     }
 
     if (exceedsBalance(normalizedAmount, sourceBalance.amount)) {
+      setQuote(null);
       showAmountError("El monto supera tu saldo disponible.");
       return;
     }
@@ -403,6 +452,7 @@ function TradeContent({ userId }: { userId: string | null }) {
       }
     } catch (error) {
       if (!controller.signal.aborted && mounted.current) {
+        setQuote(null);
         setRequestError(getQuoteError(error));
       }
     } finally {
@@ -444,7 +494,6 @@ function TradeContent({ userId }: { userId: string | null }) {
       };
 
       try {
-        // Se guarda antes de enviar para recuperar la misma solicitud.
         sessionStorage.setItem(
           storageKey,
           JSON.stringify(operation),
@@ -503,17 +552,15 @@ function TradeContent({ userId }: { userId: string | null }) {
 
   return (
     <AppLayout>
-      <div className="mx-auto max-w-5xl">
+      <div className="mx-auto min-w-0 max-w-5xl">
         <header className="mb-8">
-          <p className="text-xs font-extrabold tracking-widest text-brand uppercase">
-            Operaciones de práctica
-          </p>
-
-          <h1 className="mt-3">Comprar y vender</h1>
+          <h1 className="text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
+            Comprar y vender
+          </h1>
 
           <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted sm:text-base">
-            Elegí tus monedas, revisá la vista previa y confirmá
-            la conversión con tus fondos de simulación.
+            Elegí qué entregás y qué recibís, revisá la vista previa
+            y confirmá la conversión.
           </p>
         </header>
 
@@ -601,7 +648,7 @@ function TradeContent({ userId }: { userId: string | null }) {
           >
             <h2
               id="trade-pending-title"
-              className="text-lg font-bold text-warning"
+              className="text-xl font-bold text-warning"
             >
               Operación pendiente de respuesta
             </h2>
@@ -612,8 +659,8 @@ function TradeContent({ userId }: { userId: string | null }) {
                 {formatAmount(pending.amount)} {pending.from}
               </strong>{" "}
               para recibir {pending.to}. Conservamos los datos
-              originales para consultar su resultado sin crear
-              otra operación.
+              originales para consultar su resultado sin crear otra
+              operación.
             </p>
 
             <Button
@@ -645,9 +692,66 @@ function TradeContent({ userId }: { userId: string | null }) {
               void handlePreview(event);
             }}
             noValidate
-            className="min-w-0 rounded-3xl border border-line bg-surface p-5 sm:p-7 lg:col-span-2"
+            className={[
+              "min-w-0 rounded-3xl border border-line bg-surface p-5 sm:p-7",
+              quote ? "lg:col-span-1" : "lg:col-span-2",
+            ].join(" ")}
           >
-            <fieldset disabled={locked} className="min-w-0 space-y-5">
+            {quote && (
+              <div className="space-y-5">
+                <div>
+                  <p className="text-xs font-bold tracking-wider text-brand uppercase">
+                    {mode === "buy" ? "Compra" : "Venta"}
+                  </p>
+
+                  <h2 className="mt-2 text-xl font-bold">
+                    Tu operación
+                  </h2>
+                </div>
+
+                <dl className="space-y-4">
+                  <div>
+                    <dt className="text-xs text-muted">
+                      Entregás
+                    </dt>
+                    <dd className="mt-1 wrap-anywhere text-lg font-bold tabular-nums">
+                      {formatAmount(quote.from_amount)}{" "}
+                      {quote.from_currency}
+                    </dd>
+                  </div>
+
+                  <div>
+                    <dt className="text-xs text-muted">
+                      Recibirías aproximadamente
+                    </dt>
+                    <dd className="mt-1 wrap-anywhere text-lg font-bold text-brand tabular-nums">
+                      {formatAmount(quote.to_amount)}{" "}
+                      {quote.to_currency}
+                    </dd>
+                  </div>
+                </dl>
+
+                <Button
+                  variant="secondary"
+                  onClick={editOperation}
+                  disabled={locked}
+                  className="w-full"
+                >
+                  Editar operación
+                </Button>
+
+                <p className="text-xs leading-relaxed text-muted">
+                  Podés cambiar las monedas o el monto antes de
+                  confirmar.
+                </p>
+              </div>
+            )}
+
+            <fieldset
+              disabled={locked}
+              hidden={quote !== null}
+              className="min-w-0 space-y-5"
+            >
               <legend className="sr-only">
                 Configuración de compra o venta
               </legend>
@@ -681,24 +785,27 @@ function TradeContent({ userId }: { userId: string | null }) {
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label
-                    htmlFor="trade-fiat"
+                    htmlFor="trade-from"
                     className="mb-2 block text-sm font-semibold"
                   >
-                    Moneda fiat
+                    Entregás
+                    <span className="ml-2 text-xs font-normal text-muted">
+                      {mode === "buy"
+                        ? "Moneda fiat"
+                        : "Criptomoneda"}
+                    </span>
                   </label>
 
                   <select
-                    id="trade-fiat"
-                    name="fiatCurrency"
-                    value={fiat}
+                    id="trade-from"
+                    name="fromCurrency"
+                    value={from}
                     onChange={(event) => {
-                      setFiat(event.target.value as FiatCurrency);
-                      setAmount("");
-                      clearPreview();
+                      changeSource(event.target.value);
                     }}
                     className="min-h-11 w-full rounded-xl border border-line bg-surface px-3 py-2"
                   >
-                    {fiatCurrencies.map((currency) => (
+                    {sourceCurrencies.map((currency) => (
                       <option key={currency} value={currency}>
                         {currency}
                       </option>
@@ -708,26 +815,27 @@ function TradeContent({ userId }: { userId: string | null }) {
 
                 <div>
                   <label
-                    htmlFor="trade-crypto"
+                    htmlFor="trade-to"
                     className="mb-2 block text-sm font-semibold"
                   >
-                    Criptomoneda
+                    Recibís
+                    <span className="ml-2 text-xs font-normal text-muted">
+                      {mode === "buy"
+                        ? "Criptomoneda"
+                        : "Moneda fiat"}
+                    </span>
                   </label>
 
                   <select
-                    id="trade-crypto"
-                    name="cryptoCurrency"
-                    value={crypto}
+                    id="trade-to"
+                    name="toCurrency"
+                    value={to}
                     onChange={(event) => {
-                      setCrypto(
-                        event.target.value as CryptoCurrency,
-                      );
-                      setAmount("");
-                      clearPreview();
+                      changeDestination(event.target.value);
                     }}
                     className="min-h-11 w-full rounded-xl border border-line bg-surface px-3 py-2"
                   >
-                    {cryptoCurrencies.map((currency) => (
+                    {destinationCurrencies.map((currency) => (
                       <option key={currency} value={currency}>
                         {currency}
                       </option>
@@ -802,6 +910,22 @@ function TradeContent({ userId }: { userId: string | null }) {
                         : `No hay un saldo disponible para ${from}.`}
                 </p>
               </div>
+
+              <Button
+                type="submit"
+                loading={quoting}
+                loadingText="Consultando…"
+                disabled={
+                  confirming ||
+                  pending !== null ||
+                  walletStatus !== "success" ||
+                  !sourceBalance ||
+                  !amount.trim()
+                }
+                className="w-full"
+              >
+                Ver vista previa
+              </Button>
             </fieldset>
 
             {walletStatus === "error" && (
@@ -833,69 +957,73 @@ function TradeContent({ userId }: { userId: string | null }) {
                 {requestError}
               </p>
             )}
-
-            <Button
-              type="submit"
-              loading={quoting}
-              loadingText="Consultando…"
-              disabled={
-                confirming ||
-                pending !== null ||
-                walletStatus !== "success" ||
-                !sourceBalance ||
-                !amount.trim()
-              }
-              className="mt-5 w-full"
-            >
-              {quote ? "Actualizar vista previa" : "Ver vista previa"}
-            </Button>
           </form>
 
-          <aside className="min-w-0 space-y-5">
+          <aside
+            className={[
+              "min-w-0 space-y-5",
+              quote ? "lg:col-span-2" : "lg:col-span-1",
+            ].join(" ")}
+          >
             <section
               aria-labelledby="trade-preview-title"
               aria-busy={quoting}
-              className="rounded-3xl border border-line bg-surface p-5"
+              className="rounded-3xl border border-line bg-surface p-5 sm:p-7"
             >
               <h2
                 ref={previewHeading}
                 id="trade-preview-title"
                 tabIndex={-1}
-                className="scroll-mt-6 rounded-md text-lg font-bold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand"
+                className="scroll-mt-6 rounded-md text-xl font-bold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand"
               >
                 Vista previa
               </h2>
 
               {quoting ? (
-                <p role="status" className="mt-4 text-sm text-muted">
+                <p
+                  role="status"
+                  className="mt-4 text-sm leading-relaxed text-muted"
+                >
                   Consultando las condiciones de la operación…
                 </p>
               ) : quote ? (
-                <div className="mt-4 space-y-4">
-                  <dl className="space-y-4">
-                    <div>
-                      <dt className="text-xs text-muted">Entregás</dt>
-                      <dd className="mt-1 wrap-anywhere font-bold tabular-nums">
+                <div className="mt-5 space-y-5">
+                  <div className="rounded-2xl bg-brand-soft p-5">
+                    <p className="text-sm text-muted">
+                      Recibirías aproximadamente
+                    </p>
+
+                    <p className="mt-2 wrap-anywhere text-2xl font-extrabold text-brand tabular-nums sm:text-3xl">
+                      {formatAmount(quote.to_amount)}{" "}
+                      {quote.to_currency}
+                    </p>
+                  </div>
+
+                  <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div className="rounded-xl border border-line p-4">
+                      <dt className="text-xs text-muted">
+                        Entregás
+                      </dt>
+                      <dd className="mt-2 wrap-anywhere text-sm font-bold tabular-nums">
                         {formatAmount(quote.from_amount)}{" "}
                         {quote.from_currency}
                       </dd>
                     </div>
 
-                    <div className="rounded-xl bg-brand-soft p-3">
+                    <div className="rounded-xl border border-line p-4">
                       <dt className="text-xs text-muted">
-                        Recibirías aproximadamente
+                        Spread informado
                       </dt>
-                      <dd className="mt-1 wrap-anywhere text-xl font-extrabold text-brand tabular-nums">
-                        {formatAmount(quote.to_amount)}{" "}
-                        {quote.to_currency}
+                      <dd className="mt-2 text-sm font-bold tabular-nums">
+                        {formatSpread(quote.spread)}
                       </dd>
                     </div>
 
-                    <div>
+                    <div className="rounded-xl border border-line p-4 sm:col-span-2">
                       <dt className="text-xs text-muted">
                         Tasa de referencia
                       </dt>
-                      <dd className="mt-1 wrap-anywhere text-sm">
+                      <dd className="mt-2 wrap-anywhere text-sm font-semibold tabular-nums">
                         1 {quote.from_currency} ={" "}
                         {formatAmount(quote.rate)}{" "}
                         {quote.to_currency}
@@ -904,15 +1032,8 @@ function TradeContent({ userId }: { userId: string | null }) {
 
                     <div>
                       <dt className="text-xs text-muted">
-                        Spread informado
+                        Fuente
                       </dt>
-                      <dd className="mt-1 wrap-anywhere text-sm font-semibold tabular-nums">
-                        {formatSpread(quote.spread)}
-                      </dd>
-                    </div>
-
-                    <div className="border-t border-line pt-3">
-                      <dt className="text-xs text-muted">Fuente</dt>
                       <dd className="mt-1 wrap-anywhere text-xs">
                         {quote.rate_source}
                       </dd>
@@ -931,7 +1052,7 @@ function TradeContent({ userId }: { userId: string | null }) {
                   {quote.stale ? (
                     <p
                       role="alert"
-                      className="rounded-xl bg-warning-surface p-3 text-xs text-warning"
+                      className="rounded-xl bg-warning-surface p-3 text-sm text-warning"
                     >
                       Esta referencia está desactualizada.
                       Actualizá la vista previa antes de continuar.
@@ -939,18 +1060,18 @@ function TradeContent({ userId }: { userId: string | null }) {
                   ) : (
                     <label
                       htmlFor="trade-accept"
-                      className="flex items-start gap-3 rounded-xl border border-line bg-page p-3 text-xs leading-relaxed"
+                      className="flex items-start gap-3 rounded-xl border border-line bg-page p-4 text-sm leading-relaxed"
                     >
                       <input
                         id="trade-accept"
                         name="acceptCurrentRate"
                         type="checkbox"
                         checked={accepted}
-                        disabled={confirming || pending !== null}
+                        disabled={locked}
                         onChange={(event) => {
                           setAccepted(event.target.checked);
                         }}
-                        className="mt-0.5 size-4 shrink-0 accent-brand"
+                        className="mt-1 size-4 shrink-0 accent-brand"
                       />
 
                       <span>
@@ -961,25 +1082,37 @@ function TradeContent({ userId }: { userId: string | null }) {
                     </label>
                   )}
 
-                  <Button
-                    onClick={() => {
-                      void handleConfirm();
-                    }}
-                    loading={confirming}
-                    loadingText="Confirmando…"
-                    disabled={
-                      !accepted ||
-                      Boolean(quote.stale) ||
-                      pending !== null ||
-                      walletStatus !== "success"
-                    }
-                    className="w-full"
-                  >
-                    Confirmar conversión
-                  </Button>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <Button
+                      type="submit"
+                      form="trade-form"
+                      variant="secondary"
+                      disabled={locked}
+                      className="w-full"
+                    >
+                      Actualizar vista previa
+                    </Button>
+
+                    <Button
+                      onClick={() => {
+                        void handleConfirm();
+                      }}
+                      loading={confirming}
+                      loadingText="Confirmando…"
+                      disabled={
+                        !accepted ||
+                        Boolean(quote.stale) ||
+                        locked ||
+                        walletStatus !== "success"
+                      }
+                      className="w-full"
+                    >
+                      Confirmar conversión
+                    </Button>
+                  </div>
 
                   <p className="text-xs leading-relaxed text-muted">
-                    Al confirmar se modifican tus saldos de simulación.
+                    Al confirmar se actualizan tus saldos.
                   </p>
                 </div>
               ) : (
@@ -995,14 +1128,17 @@ function TradeContent({ userId }: { userId: string | null }) {
               aria-labelledby="trade-help-title"
               className="rounded-3xl border border-line bg-surface p-5"
             >
-              <h2 id="trade-help-title" className="text-sm font-bold">
-                Operaciones de simulación
+              <h2
+                id="trade-help-title"
+                className="text-xl font-bold"
+              >
+                Si se interrumpe la conexión
               </h2>
 
               <p className="mt-3 text-xs leading-relaxed text-muted">
-                Utilizás fondos ficticios. Si la conexión falla al
-                confirmar, recuperá la solicitud pendiente para evitar
-                crear una operación duplicada.
+                Si la conexión falla al confirmar, recuperá la
+                solicitud pendiente para evitar crear una operación
+                duplicada.
               </p>
             </section>
           </aside>

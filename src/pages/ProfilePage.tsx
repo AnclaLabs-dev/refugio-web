@@ -6,7 +6,8 @@ import { UserAvatar } from "../components/ui/UserAvatar";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
-import { getMe, updateUserName, type BackendUser } from "../services/user";
+import { ApiError } from "../services/api";
+import { getMe, updateUserAlias, updateUserName, type BackendUser } from "../services/user";
 
 const COOLDOWN_HOURS = 24;
 const COOLDOWN_MS = COOLDOWN_HOURS * 60 * 60 * 1000;
@@ -73,53 +74,29 @@ export default function ProfilePage() {
           setBackendUser(data);
           setNameInput(data.name || "");
 
-          const uidKey = data.firebase_uid || user?.uid || "user";
-          const storedAlias = localStorage.getItem(`refugio_alias_${uidKey}`);
-          const storedUpdatedAt = localStorage.getItem(`refugio_alias_updated_at_${uidKey}`);
+          // El backend (PostgreSQL) es la única fuente de verdad para alias y cooldown
+          setAlias(data.alias || "");
+          setAliasInput(data.alias || "");
+          setAliasUpdatedAt(data.alias_updated_at ?? null);
 
-          let finalAlias = data.alias || storedAlias;
-          const finalUpdatedAt = data.alias_updated_at || storedUpdatedAt || null;
-
-          // Asignación inicial UNA SOLA VEZ si el usuario no tiene alias
-          if (!finalAlias) {
-            const seed = (data.name || user?.displayName || user?.email?.split("@")[0] || "refugio")
-              .toLowerCase()
-              .normalize("NFD")
-              .replace(/[\u0300-\u036f]/g, "")
-              .replace(/[^a-z0-9]/g, ".")
-              .replace(/\.+/g, ".")
-              .replace(/^\.|\.$/g, "");
-            finalAlias = `${seed || "cuenta"}.refugio`;
-            localStorage.setItem(`refugio_alias_${uidKey}`, finalAlias);
+          // Limpieza de claves heredadas en localStorage de versiones anteriores
+          const uidKey = data.firebase_uid || user?.uid;
+          if (uidKey) {
+            try {
+              localStorage.removeItem(`refugio_alias_${uidKey}`);
+              localStorage.removeItem(`refugio_alias_updated_at_${uidKey}`);
+            } catch {
+              // Ignorar restricciones de acceso a localStorage
+            }
           }
-
-          setAlias(finalAlias);
-          setAliasInput(finalAlias);
-          setAliasUpdatedAt(finalUpdatedAt);
         }
       } catch {
         if (!controller.signal.aborted) {
           setProfileError("No pudimos consultar los datos del servidor. Mostrando información de sesión.");
-          const uidKey = user?.uid || "user";
-          const storedAlias = localStorage.getItem(`refugio_alias_${uidKey}`);
-          const storedUpdatedAt = localStorage.getItem(`refugio_alias_updated_at_${uidKey}`);
-
-          let finalAlias = storedAlias;
-          if (!finalAlias) {
-            const seed = (user?.displayName || user?.email?.split("@")[0] || "refugio")
-              .toLowerCase()
-              .normalize("NFD")
-              .replace(/[\u0300-\u036f]/g, "")
-              .replace(/[^a-z0-9]/g, ".")
-              .replace(/\.+/g, ".")
-              .replace(/^\.|\.$/g, "");
-            finalAlias = `${seed || "cuenta"}.refugio`;
-            localStorage.setItem(`refugio_alias_${uidKey}`, finalAlias);
-          }
-
-          setAlias(finalAlias);
-          setAliasInput(finalAlias);
-          setAliasUpdatedAt(storedUpdatedAt || null);
+          setBackendUser(null);
+          setAlias("");
+          setAliasInput("");
+          setAliasUpdatedAt(null);
         }
       } finally {
         if (!controller.signal.aborted) {
@@ -131,7 +108,6 @@ export default function ProfilePage() {
     void fetchUserProfile();
 
     return () => controller.abort();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- El perfil y alias solo se inicializan al montar o cambiar de usuario (uid), no por cambios de nombre
   }, [user?.uid]);
 
   const displayName = backendUser?.name || user?.displayName || "Usuario de Refugio";
@@ -158,6 +134,9 @@ export default function ProfilePage() {
   };
 
   const handleStartEditAlias = () => {
+    if (loadingProfile || !backendUser) {
+      return;
+    }
     const cooldown = getCooldownRemaining(aliasUpdatedAt);
     if (cooldown.inCooldown) {
       setAliasError(`Solo podés modificar tu alias una vez cada 24 horas. Próximo cambio disponible en ${cooldown.remainingHours}h ${cooldown.remainingMinutes}m.`);
@@ -204,19 +183,36 @@ export default function ProfilePage() {
     setAliasSuccess(null);
 
     try {
-      const nowIso = new Date().toISOString();
-      const uidKey = backendUser?.firebase_uid || user?.uid || "user";
-      localStorage.setItem(`refugio_alias_${uidKey}`, clean);
-      localStorage.setItem(`refugio_alias_updated_at_${uidKey}`, nowIso);
-
-      setAlias(clean);
-      setAliasUpdatedAt(nowIso);
+      const updated = await updateUserAlias(clean);
+      setBackendUser(updated);
+      setAlias(updated.alias);
+      setAliasInput(updated.alias);
+      setAliasUpdatedAt(updated.alias_updated_at ?? null);
       setAliasSuccess("¡Alias actualizado con éxito! Próximo cambio habilitado en 24 horas.");
       setIsEditingAlias(false);
       setShowAliasConfirmModal(false);
       setTimeout(() => setAliasSuccess(null), 5000);
-    } catch {
-      setAliasError("No pudimos guardar el alias. Intentá nuevamente.");
+    } catch (err) {
+      const message =
+        err instanceof ApiError
+          ? err.message
+          : "No pudimos guardar el alias. Intentá nuevamente.";
+      setAliasError(message);
+      setShowAliasConfirmModal(false);
+
+      // Si el backend rechaza por cooldown (422), sincronizamos el estado real desde el servidor
+      if (err instanceof ApiError && err.status === 422) {
+        try {
+          const fresh = await getMe();
+          setBackendUser(fresh);
+          setAlias(fresh.alias);
+          setAliasInput(fresh.alias);
+          setAliasUpdatedAt(fresh.alias_updated_at ?? null);
+          setIsEditingAlias(false);
+        } catch {
+          // Mantener el mensaje de error devuelto por el servidor
+        }
+      }
     } finally {
       setSavingAlias(false);
     }
@@ -474,9 +470,10 @@ export default function ProfilePage() {
               </p>
             </div>
 
-            {/* Campo: Alias de la cuenta (para recargas a la billetera con cooldown de 24hs) */}
+            {/* Campo: Alias de la cuenta (para transferencias entre cuentas con cooldown de 24hs) */}
             {(() => {
               const cooldown = getCooldownRemaining(aliasUpdatedAt);
+              const editAliasDisabled = cooldown.inCooldown || loadingProfile || !backendUser;
               return (
                 <div className="space-y-2.5 rounded-xl border border-brand/20 bg-brand-soft/30 p-4 sm:col-span-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -485,7 +482,7 @@ export default function ProfilePage() {
                         Alias de tu Billetera
                       </span>
                       <span className="rounded-md bg-brand-soft px-2 py-0.5 text-[10px] font-bold text-brand">
-                        Para recibir recargas
+                        Para recibir transferencias
                       </span>
                       {cooldown.inCooldown && (
                         <span className="rounded-md bg-amber-100 text-amber-800 border border-amber-200 px-2 py-0.5 text-[10px] font-bold">
@@ -496,10 +493,15 @@ export default function ProfilePage() {
                     <div className="flex items-center gap-3">
                       <button
                         type="button"
+                        disabled={!alias}
                         onClick={() => {
                           void handleCopyAlias();
                         }}
-                        className="text-xs font-bold text-brand hover:underline cursor-pointer"
+                        className={
+                          !alias
+                            ? "text-xs font-semibold text-muted/60 cursor-not-allowed"
+                            : "text-xs font-bold text-brand hover:underline cursor-pointer"
+                        }
                       >
                         {copiedAlias ? "✓ ¡Copiado!" : "Copiar alias"}
                       </button>
@@ -507,14 +509,18 @@ export default function ProfilePage() {
                         <button
                           type="button"
                           onClick={handleStartEditAlias}
-                          disabled={cooldown.inCooldown}
+                          disabled={editAliasDisabled}
                           title={
                             cooldown.inCooldown
                               ? `Podrás volver a cambiar tu alias en ${cooldown.remainingHours}h ${cooldown.remainingMinutes}m`
-                              : "Editar alias"
+                              : loadingProfile
+                                ? "Sincronizando perfil…"
+                                : !backendUser
+                                  ? "No disponible sin conexión al servidor"
+                                  : "Editar alias"
                           }
                           className={
-                            cooldown.inCooldown
+                            editAliasDisabled
                               ? "text-xs font-semibold text-muted/60 cursor-not-allowed"
                               : "text-xs font-bold text-ink hover:text-brand hover:underline cursor-pointer"
                           }
@@ -550,9 +556,6 @@ export default function ProfilePage() {
                       <p className="text-[11px] text-muted">
                         De 3 a 30 caracteres. Solo letras minúsculas, números y puntos.
                       </p>
-                      {aliasError && (
-                        <p className="text-xs font-semibold text-danger">{aliasError}</p>
-                      )}
                       <div className="flex items-center gap-2 pt-1">
                         <Button
                           type="submit"
@@ -580,12 +583,20 @@ export default function ProfilePage() {
                   ) : (
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                       <span className="font-mono text-base font-extrabold text-brand tracking-wide">
-                        {alias || "Sin alias configurado"}
+                        {loadingProfile
+                          ? "Cargando alias…"
+                          : alias || "No disponible sin conexión al servidor"}
                       </span>
                       <p className="text-xs text-muted">
-                        Utilizá este alias para simular recargas de fondos fiduciarios en tu cuenta.
+                        Compartí este alias para recibir transferencias de otras cuentas de Refugio.
                       </p>
                     </div>
+                  )}
+
+                  {aliasError && (
+                    <p role="alert" className="text-xs font-semibold text-danger">
+                      {aliasError}
+                    </p>
                   )}
                 </div>
               );

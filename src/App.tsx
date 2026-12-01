@@ -10,6 +10,7 @@ const RegisterPage = lazy(() => import("./pages/RegisterPage"));
 const DashboardPage = lazy(() => import("./pages/DashboardPage"));
 const TradePage = lazy(() => import("./pages/TradePage"));
 const SwapPage = lazy(() => import("./pages/SwapPage"));
+const TransferPage = lazy(() => import("./pages/TransferPage"));
 const MovementsPage = lazy(() => import("./pages/MovementsPage"));
 const GoalsPage = lazy(() => import("./pages/GoalsPage"));
 const AssistantPage = lazy(() => import("./pages/AssistantPage"));
@@ -61,6 +62,14 @@ export default function App() {
               element={
                 <ProtectedRoute>
                   <SwapPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/transfer"
+              element={
+                <ProtectedRoute>
+                  <TransferPage />
                 </ProtectedRoute>
               }
             />

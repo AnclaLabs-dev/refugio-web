@@ -24,6 +24,20 @@ export class ApiError extends Error {
 
 function getErrorMessage(data: unknown, status: number): string {
   if (data && typeof data === "object") {
+    if ("details" in data && Array.isArray(data.details)) {
+      const firstDetail = data.details.find(
+        (item): item is { message: string } =>
+          Boolean(item) &&
+          typeof item === "object" &&
+          "message" in item &&
+          typeof (item as { message?: unknown }).message === "string" &&
+          (item as { message: string }).message.trim().length > 0,
+      );
+      if (firstDetail) {
+        return firstDetail.message;
+      }
+    }
+
     if ("error" in data && typeof data.error === "string") {
       return data.error;
     }

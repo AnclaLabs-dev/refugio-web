@@ -112,7 +112,9 @@ function getErrorMessage(
 ): string {
   if (error instanceof ApiError) {
     if (error.status === 401) {
-      return "Tu sesión no está disponible. Volvé a iniciar sesión.";
+      return confirming
+        ? "Tu sesión no está disponible. Volvé a iniciar sesión para recuperar el resultado."
+        : "Tu sesión no está disponible. Volvé a iniciar sesión.";
     }
 
     if (error.status === 503) {
@@ -180,7 +182,7 @@ function removePending(storageKey: string) {
   try {
     sessionStorage.removeItem(storageKey);
   } catch {
-    // El resultado de la operación no depende de este borrado.
+    // El resultado del backend no depende de este borrado.
   }
 }
 
@@ -198,14 +200,14 @@ export default function SwapPage() {
 }
 
 function SwapContent({ userId }: { userId: string | null }) {
-  // Misma clave que Comprar/Vender: una solicitud pendiente por cuenta
-  // en esta pestaña, independientemente de la pantalla de conversión.
+  // Compartida con Comprar/Vender para recuperar la misma solicitud.
   const storageKey = userId
     ? `refugio:pending-exchange:${userId}`
     : null;
 
   const [pairIndex, setPairIndex] = useState(0);
   const [amount, setAmount] = useState("");
+
   const [balances, setBalances] = useState<WalletBalance[]>([]);
   const [walletStatus, setWalletStatus] = useState<
     "loading" | "success" | "error"
@@ -306,6 +308,16 @@ function SwapContent({ userId }: { userId: string | null }) {
     setResult(null);
   }
 
+  function editOperation() {
+    if (locked) return;
+
+    clearPreview();
+
+    window.requestAnimationFrame(() => {
+      amountInput.current?.focus();
+    });
+  }
+
   function changePair(nextIndex: number) {
     if (locked) return;
 
@@ -341,11 +353,16 @@ function SwapContent({ userId }: { userId: string | null }) {
       return;
     }
 
-    clearPreview();
+    setAccepted(false);
+    setAmountError("");
+    setRequestError("");
+    setConfirmationError("");
+    setResult(null);
 
     const normalizedAmount = amount.trim().replace(",", ".");
 
     if (!/^\d+(?:\.\d+)?$/.test(normalizedAmount)) {
+      setQuote(null);
       showAmountError(
         "Ingresá un monto válido, sin separadores de miles. Podés usar coma o punto decimal.",
       );
@@ -353,11 +370,13 @@ function SwapContent({ userId }: { userId: string | null }) {
     }
 
     if (!/[1-9]/.test(normalizedAmount)) {
+      setQuote(null);
       showAmountError("El monto debe ser mayor que cero.");
       return;
     }
 
     if (!sourceBalance || walletStatus !== "success") {
+      setQuote(null);
       setRequestError(
         "Necesitamos consultar tu saldo antes de continuar.",
       );
@@ -367,6 +386,7 @@ function SwapContent({ userId }: { userId: string | null }) {
     const decimals = normalizedAmount.split(".")[1]?.length ?? 0;
 
     if (decimals > sourceBalance.decimals) {
+      setQuote(null);
       showAmountError(
         `${pair.from} admite hasta ${sourceBalance.decimals} decimales.`,
       );
@@ -374,6 +394,7 @@ function SwapContent({ userId }: { userId: string | null }) {
     }
 
     if (exceedsBalance(normalizedAmount, sourceBalance.amount)) {
+      setQuote(null);
       showAmountError("El monto supera tu saldo disponible.");
       return;
     }
@@ -399,6 +420,7 @@ function SwapContent({ userId }: { userId: string | null }) {
       }
     } catch (error) {
       if (!controller.signal.aborted && mounted.current) {
+        setQuote(null);
         setRequestError(getErrorMessage(error, false));
       }
     } finally {
@@ -498,18 +520,15 @@ function SwapContent({ userId }: { userId: string | null }) {
 
   return (
     <AppLayout>
-      <div className="mx-auto max-w-5xl">
+      <div className="mx-auto min-w-0 max-w-5xl">
         <header className="mb-8">
-          <p className="text-xs font-extrabold tracking-widest text-brand uppercase">
-            Operaciones de práctica
-          </p>
-
-          <h1 className="mt-3">Intercambiar</h1>
+          <h1 className="text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
+            Intercambiar
+          </h1>
 
           <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted sm:text-base">
             Convertí ARS y USD o intercambiá USDT y BTC.
-            Revisá las condiciones antes de confirmar con tus
-            fondos de simulación.
+            Revisá las condiciones antes de confirmar.
           </p>
         </header>
 
@@ -537,7 +556,9 @@ function SwapContent({ userId }: { userId: string | null }) {
 
             <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <dt className="text-xs text-muted">Entregaste</dt>
+                <dt className="text-xs text-muted">
+                  Entregaste
+                </dt>
                 <dd className="mt-1 wrap-anywhere font-bold tabular-nums">
                   {formatAmount(result.exchange.from_amount)}{" "}
                   {result.exchange.from_currency}
@@ -545,7 +566,9 @@ function SwapContent({ userId }: { userId: string | null }) {
               </div>
 
               <div>
-                <dt className="text-xs text-muted">Recibiste</dt>
+                <dt className="text-xs text-muted">
+                  Recibiste
+                </dt>
                 <dd className="mt-1 wrap-anywhere font-bold tabular-nums">
                   {formatAmount(result.exchange.to_amount)}{" "}
                   {result.exchange.to_currency}
@@ -597,7 +620,7 @@ function SwapContent({ userId }: { userId: string | null }) {
           >
             <h2
               id="swap-pending-title"
-              className="text-lg font-bold text-warning"
+              className="text-xl font-bold text-warning"
             >
               Conversión pendiente de respuesta
             </h2>
@@ -640,9 +663,65 @@ function SwapContent({ userId }: { userId: string | null }) {
             onSubmit={(event) => {
               void handlePreview(event);
             }}
-            className="min-w-0 rounded-3xl border border-line bg-surface p-5 sm:p-7 lg:col-span-2"
+            className={[
+              "min-w-0 rounded-3xl border border-line bg-surface p-5 sm:p-7",
+              quote ? "lg:col-span-1" : "lg:col-span-2",
+            ].join(" ")}
           >
-            <fieldset disabled={locked} className="min-w-0 space-y-5">
+            {quote && (
+              <div className="space-y-5">
+                <div>
+                  <p className="text-xs font-bold tracking-wider text-brand uppercase">
+                    Intercambio
+                  </p>
+                  <h2 className="mt-2 text-xl font-bold">
+                    Tu operación
+                  </h2>
+                </div>
+
+                <dl className="space-y-4">
+                  <div>
+                    <dt className="text-xs text-muted">
+                      Entregás
+                    </dt>
+                    <dd className="mt-1 wrap-anywhere text-lg font-bold tabular-nums">
+                      {formatAmount(quote.from_amount)}{" "}
+                      {quote.from_currency}
+                    </dd>
+                  </div>
+
+                  <div>
+                    <dt className="text-xs text-muted">
+                      Recibirías aproximadamente
+                    </dt>
+                    <dd className="mt-1 wrap-anywhere text-lg font-bold text-brand tabular-nums">
+                      {formatAmount(quote.to_amount)}{" "}
+                      {quote.to_currency}
+                    </dd>
+                  </div>
+                </dl>
+
+                <Button
+                  variant="secondary"
+                  onClick={editOperation}
+                  disabled={locked}
+                  className="w-full"
+                >
+                  Editar operación
+                </Button>
+
+                <p className="text-xs leading-relaxed text-muted">
+                  Podés cambiar las monedas o el monto antes de
+                  confirmar.
+                </p>
+              </div>
+            )}
+
+            <fieldset
+              disabled={locked}
+              hidden={quote !== null}
+              className="min-w-0 space-y-5"
+            >
               <legend className="sr-only">
                 Configuración del intercambio
               </legend>
@@ -761,15 +840,20 @@ function SwapContent({ userId }: { userId: string | null }) {
                     strokeLinejoin="round"
                     aria-hidden="true"
                   >
-                    <path d="M4 7h16m-4-4 4 4-4 4" />
-                    <path d="M20 17H4m4-4-4 4 4 4" />
+                    <path d="M20 7a8 8 0 0 0-13-2L4 8" />
+                    <path d="M4 3v5h5" />
+                    <path d="M4 17a8 8 0 0 0 13 2l3-3" />
+                    <path d="M15 16h5v5" />
                   </svg>
+
                   Invertir monedas
                 </button>
               </div>
 
               <div className="rounded-2xl border border-brand/15 bg-brand-soft p-4">
-                <p className="text-xs text-muted">Recibirás en</p>
+                <p className="text-xs text-muted">
+                  Recibirás en
+                </p>
                 <p className="mt-1 text-xl font-extrabold text-brand">
                   {pair.to}
                 </p>
@@ -778,6 +862,22 @@ function SwapContent({ userId }: { userId: string | null }) {
                   estimado.
                 </p>
               </div>
+
+              <Button
+                type="submit"
+                loading={quoting}
+                loadingText="Consultando…"
+                disabled={
+                  confirming ||
+                  pending !== null ||
+                  walletStatus !== "success" ||
+                  !sourceBalance ||
+                  !amount.trim()
+                }
+                className="w-full"
+              >
+                Ver vista previa
+              </Button>
             </fieldset>
 
             {walletStatus === "error" && (
@@ -809,69 +909,72 @@ function SwapContent({ userId }: { userId: string | null }) {
                 {requestError}
               </p>
             )}
-
-            <Button
-              type="submit"
-              loading={quoting}
-              loadingText="Consultando…"
-              disabled={
-                confirming ||
-                pending !== null ||
-                walletStatus !== "success" ||
-                !sourceBalance ||
-                !amount.trim()
-              }
-              className="mt-5 w-full"
-            >
-              {quote ? "Actualizar vista previa" : "Ver vista previa"}
-            </Button>
           </form>
 
-          <aside className="min-w-0 space-y-5">
+          <aside
+            className={[
+              "min-w-0 space-y-5",
+              quote ? "lg:col-span-2" : "lg:col-span-1",
+            ].join(" ")}
+          >
             <section
               aria-labelledby="swap-preview-title"
               aria-busy={quoting}
-              className="rounded-3xl border border-line bg-surface p-5"
+              className="rounded-3xl border border-line bg-surface p-5 sm:p-7"
             >
               <h2
                 ref={previewHeading}
                 id="swap-preview-title"
                 tabIndex={-1}
-                className="scroll-mt-6 rounded-md text-lg font-bold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand"
+                className="scroll-mt-6 rounded-md text-xl font-bold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand"
               >
                 Vista previa
               </h2>
 
               {quoting ? (
-                <p role="status" className="mt-4 text-sm text-muted">
+                <p
+                  role="status"
+                  className="mt-4 text-sm leading-relaxed text-muted"
+                >
                   Consultando las condiciones del intercambio…
                 </p>
               ) : quote ? (
-                <div className="mt-4 space-y-4">
-                  <dl className="space-y-4">
-                    <div>
-                      <dt className="text-xs text-muted">Entregás</dt>
-                      <dd className="mt-1 wrap-anywhere font-bold tabular-nums">
+                <div className="mt-5 space-y-5">
+                  <div className="rounded-2xl bg-brand-soft p-5">
+                    <p className="text-sm text-muted">
+                      Recibirías aproximadamente
+                    </p>
+                    <p className="mt-2 wrap-anywhere text-2xl font-extrabold text-brand tabular-nums sm:text-3xl">
+                      {formatAmount(quote.to_amount)}{" "}
+                      {quote.to_currency}
+                    </p>
+                  </div>
+
+                  <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div className="rounded-xl border border-line p-4">
+                      <dt className="text-xs text-muted">
+                        Entregás
+                      </dt>
+                      <dd className="mt-2 wrap-anywhere text-sm font-bold tabular-nums">
                         {formatAmount(quote.from_amount)}{" "}
                         {quote.from_currency}
                       </dd>
                     </div>
 
-                    <div className="rounded-xl bg-brand-soft p-3">
+                    <div className="rounded-xl border border-line p-4">
                       <dt className="text-xs text-muted">
-                        Recibirías aproximadamente
+                        Spread informado
                       </dt>
-                      <dd className="mt-1 wrap-anywhere text-xl font-extrabold text-brand tabular-nums">
-                        {formatAmount(quote.to_amount)}{" "}
-                        {quote.to_currency}
+                      <dd className="mt-2 text-sm font-bold tabular-nums">
+                        {formatSpread(quote.spread)}
                       </dd>
                     </div>
 
-                    <div>
+                    <div className="rounded-xl border border-line p-4 sm:col-span-2">
                       <dt className="text-xs text-muted">
                         Tasa de referencia
                       </dt>
-                      <dd className="mt-1 wrap-anywhere text-sm">
+                      <dd className="mt-2 wrap-anywhere text-sm font-semibold tabular-nums">
                         1 {quote.from_currency} ={" "}
                         {formatAmount(quote.rate)}{" "}
                         {quote.to_currency}
@@ -880,15 +983,8 @@ function SwapContent({ userId }: { userId: string | null }) {
 
                     <div>
                       <dt className="text-xs text-muted">
-                        Spread informado
+                        Fuente
                       </dt>
-                      <dd className="mt-1 text-sm font-semibold tabular-nums">
-                        {formatSpread(quote.spread)}
-                      </dd>
-                    </div>
-
-                    <div className="border-t border-line pt-3">
-                      <dt className="text-xs text-muted">Fuente</dt>
                       <dd className="mt-1 wrap-anywhere text-xs">
                         {quote.rate_source}
                       </dd>
@@ -907,7 +1003,7 @@ function SwapContent({ userId }: { userId: string | null }) {
                   {quote.stale ? (
                     <p
                       role="alert"
-                      className="rounded-xl bg-warning-surface p-3 text-xs text-warning"
+                      className="rounded-xl bg-warning-surface p-3 text-sm text-warning"
                     >
                       La referencia está desactualizada. Actualizá la
                       vista previa antes de continuar.
@@ -915,18 +1011,18 @@ function SwapContent({ userId }: { userId: string | null }) {
                   ) : (
                     <label
                       htmlFor="swap-accept"
-                      className="flex items-start gap-3 rounded-xl border border-line bg-page p-3 text-xs leading-relaxed"
+                      className="flex items-start gap-3 rounded-xl border border-line bg-page p-4 text-sm leading-relaxed"
                     >
                       <input
                         id="swap-accept"
                         name="acceptSwapRate"
                         type="checkbox"
                         checked={accepted}
-                        disabled={confirming || pending !== null}
+                        disabled={locked}
                         onChange={(event) => {
                           setAccepted(event.target.checked);
                         }}
-                        className="mt-0.5 size-4 shrink-0 accent-brand"
+                        className="mt-1 size-4 shrink-0 accent-brand"
                       />
 
                       <span>
@@ -937,25 +1033,37 @@ function SwapContent({ userId }: { userId: string | null }) {
                     </label>
                   )}
 
-                  <Button
-                    onClick={() => {
-                      void handleConfirm();
-                    }}
-                    loading={confirming}
-                    loadingText="Confirmando…"
-                    disabled={
-                      !accepted ||
-                      Boolean(quote.stale) ||
-                      pending !== null ||
-                      walletStatus !== "success"
-                    }
-                    className="w-full"
-                  >
-                    Confirmar intercambio
-                  </Button>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <Button
+                      type="submit"
+                      form="swap-form"
+                      variant="secondary"
+                      disabled={locked}
+                      className="w-full"
+                    >
+                      Actualizar vista previa
+                    </Button>
+
+                    <Button
+                      onClick={() => {
+                        void handleConfirm();
+                      }}
+                      loading={confirming}
+                      loadingText="Confirmando…"
+                      disabled={
+                        !accepted ||
+                        Boolean(quote.stale) ||
+                        locked ||
+                        walletStatus !== "success"
+                      }
+                      className="w-full"
+                    >
+                      Confirmar intercambio
+                    </Button>
+                  </div>
 
                   <p className="text-xs leading-relaxed text-muted">
-                    Al confirmar se modifican tus saldos de simulación.
+                    Al confirmar se actualizan tus saldos.
                   </p>
                 </div>
               ) : (
@@ -971,14 +1079,17 @@ function SwapContent({ userId }: { userId: string | null }) {
               aria-labelledby="swap-help-title"
               className="rounded-3xl border border-line bg-surface p-5"
             >
-              <h2 id="swap-help-title" className="text-sm font-bold">
-                Intercambios de práctica
+              <h2
+                id="swap-help-title"
+                className="text-xl font-bold"
+              >
+                Antes de confirmar
               </h2>
 
               <p className="mt-3 text-xs leading-relaxed text-muted">
-                Operás con fondos ficticios. Revisá el importe, la tasa
-                y el spread antes de confirmar. Si falla la conexión,
-                recuperá la solicitud pendiente para evitar duplicados.
+                Revisá el importe, la tasa y el spread antes de
+                confirmar. Si falla la conexión, recuperá la solicitud
+                pendiente para evitar duplicados.
               </p>
             </section>
           </aside>
