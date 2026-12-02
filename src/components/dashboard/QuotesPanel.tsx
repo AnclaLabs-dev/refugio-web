@@ -136,7 +136,7 @@ export function QuotesPanel({ initialRates, autoRefresh = true }: QuotesPanelPro
   return (
     <section
       aria-labelledby="quotes-title"
-      className="min-w-0 rounded-2xl border border-line bg-surface/90 p-4 sm:p-5 shadow-xs transition-all"
+      className="min-w-0 rounded-2xl border border-line bg-surface p-5 shadow-xs transition-all sm:p-6"
     >
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
         <div>

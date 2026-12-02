@@ -263,19 +263,19 @@ export default function ProfilePage() {
 
   return (
     <AppLayout>
-      <div className="relative mx-auto min-w-0 max-w-4xl space-y-6">
+      <div className="mx-auto min-w-0 max-w-5xl space-y-6">
         {/* Encabezado con navegación de retorno */}
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl text-ink">
+        <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+          <div className="min-w-0">
+            <h1 className="text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
               Mi Perfil
             </h1>
-            <p className="text-xs sm:text-sm text-muted mt-1">
-              Datos personales y credenciales sincronizadas con el servidor
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted sm:text-base">
+              Datos personales y credenciales sincronizadas con el servidor.
             </p>
           </div>
 
-          <Link to="/dashboard">
+          <Link to="/dashboard" className="shrink-0 self-start">
             <Button
               type="button"
               variant="secondary"
@@ -320,7 +320,7 @@ export default function ProfilePage() {
         {/* Tarjeta de Identidad y Foto de Perfil */}
         <section
           aria-labelledby="profile-summary-title"
-          className="relative overflow-hidden rounded-2xl border border-line bg-surface p-6 sm:p-8 shadow-xs"
+          className="relative overflow-hidden rounded-2xl border border-line bg-surface p-5 shadow-xs sm:p-6"
         >
           <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6 text-center sm:text-left">
             {/* Avatar generado automáticamente con iniciales */}
@@ -366,7 +366,7 @@ export default function ProfilePage() {
         {/* Bloque de Información Personal (Conectado a PostgreSQL) */}
         <section
           aria-labelledby="personal-data-title"
-          className="rounded-2xl border border-line bg-surface p-6 shadow-xs space-y-5"
+          className="rounded-2xl border border-line bg-surface p-5 shadow-xs space-y-5 sm:p-6"
         >
           <div className="flex items-center justify-between border-b border-line pb-4">
             <div>
@@ -552,7 +552,7 @@ export default function ProfilePage() {
                         value={aliasInput}
                         onChange={(e) => setAliasInput(e.target.value)}
                         maxLength={30}
-                        placeholder="ej. gabi.refugio"
+                        placeholder="ej. tu.alias.refugio"
                         required
                         disabled={savingAlias}
                       />

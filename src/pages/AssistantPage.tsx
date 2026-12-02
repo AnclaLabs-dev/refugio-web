@@ -273,7 +273,7 @@ export default function AssistantPage() {
               </span>
             </div>
 
-            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted sm:text-base">
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted sm:text-base">
               Tu copiloto financiero inteligente. Consultas sobre tus
               balances, cotizaciones y educación financiera.
             </p>

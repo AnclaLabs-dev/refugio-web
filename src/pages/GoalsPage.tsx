@@ -494,19 +494,19 @@ function GoalsContent({ userId }: { userId: string | null }) {
 
   return (
     <AppLayout>
-      <div className="mx-auto min-w-0 max-w-5xl">
-        <header className="mb-8">
+      <div className="mx-auto min-w-0 max-w-5xl space-y-6">
+        <header>
           <h1 className="text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
             Metas de ahorro
           </h1>
 
-          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted sm:text-base">
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted sm:text-base">
             Definí un objetivo en USD y seguí tu progreso con el
             equivalente en dólares de tus saldos ARS, USD, USDT y BTC.
           </p>
         </header>
 
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xl font-bold">
             Tu ahorro de referencia
           </h2>
@@ -571,7 +571,6 @@ function GoalsContent({ userId }: { userId: string | null }) {
         {hasValuation && savings && summary && (
           <section
             aria-labelledby="goals-composition-title"
-            className="mb-6"
           >
             <h3 id="goals-composition-title" className="sr-only">
               Composición de tus saldos valuados en USD
@@ -581,7 +580,7 @@ function GoalsContent({ userId }: { userId: string | null }) {
               {savings.items.map((item) => (
                 <div
                   key={item.currency}
-                  className="min-w-0 rounded-2xl border border-line bg-surface p-4"
+                  className="min-w-0 rounded-xl border border-line bg-surface p-4 shadow-2xs"
                 >
                   <p className="text-sm font-bold text-brand">
                     {item.currency}
@@ -669,10 +668,10 @@ function GoalsContent({ userId }: { userId: string | null }) {
           </p>
         )}
 
-        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
           <section
             aria-labelledby="active-goal-title"
-            className="min-w-0 rounded-3xl border border-line bg-surface p-5 sm:p-6"
+            className="min-w-0 rounded-2xl border border-line bg-surface p-5 shadow-xs sm:p-6"
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 id="active-goal-title" className="text-xl font-bold">
@@ -798,7 +797,7 @@ function GoalsContent({ userId }: { userId: string | null }) {
               }}
               noValidate
               aria-busy={saving}
-              className="min-w-0 rounded-3xl border border-line bg-surface p-5 sm:p-6"
+              className="min-w-0 rounded-2xl border border-line bg-surface p-5 shadow-xs sm:p-6"
             >
               <h2 className="text-xl font-bold">
                 {goal ? "Editar objetivo" : "Crear objetivo"}
@@ -943,7 +942,7 @@ function GoalsContent({ userId }: { userId: string | null }) {
               )}
             </form>
           ) : (
-            <section className="rounded-3xl border border-line bg-surface p-5 sm:p-6">
+            <section className="rounded-2xl border border-line bg-surface p-5 shadow-xs sm:p-6">
               <h2 className="text-xl font-bold">
                 ¿Cómo se calcula el progreso?
               </h2>

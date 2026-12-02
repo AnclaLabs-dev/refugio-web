@@ -232,27 +232,19 @@ export default function DashboardPage() {
       loggingOut={loggingOut}
       logoutError={logoutError}
     >
-      <div className="relative isolate mx-auto min-w-0 max-w-5xl space-y-6">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-3xl"
-        >
-          <div className="absolute -right-16 top-0 size-64 rounded-full bg-taupe/15 blur-3xl" />
-          <div className="absolute -left-20 top-72 size-64 rounded-full bg-brand/5 blur-3xl" />
-        </div>
-
+      <div className="mx-auto min-w-0 max-w-5xl space-y-6">
         {/* Encabezado con acción de recarga */}
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl text-ink">
+        <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+          <div className="min-w-0">
+            <h1 className="text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
               Tu billetera, simple y transparente.
             </h1>
-            <p className="text-xs sm:text-sm text-muted mt-0.5">
-              Gestión integral de tus activos y cotizaciones en tiempo real
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted sm:text-base">
+              Gestión integral de tus activos y cotizaciones en tiempo real.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-2 self-start">
             <Button
               type="button"
               variant="secondary"
