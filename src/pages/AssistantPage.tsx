@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -8,6 +9,7 @@ import {
 
 import { AppLayout } from "../components/layout/AppLayout";
 import { Button } from "../components/ui/Button";
+import { ConfirmModal } from "../components/ui/ConfirmModal";
 import { useAuth } from "../context/AuthContext";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import {
@@ -41,7 +43,10 @@ const INITIAL_MESSAGE: ChatMessage = {
 };
 
 export default function AssistantPage() {
-  useDocumentTitle("Asistente Refugio | Refugio");
+  useDocumentTitle(
+    "Asistente Refugio | Refugio",
+    "Consultá dudas sobre tus finanzas personales, cotizaciones y uso de Refugio con el asistente educativo con IA.",
+  );
 
   const { user } = useAuth();
   const storageKey = `refugio_chat_session_${user?.uid ?? "guest"}`;
@@ -70,6 +75,7 @@ export default function AssistantPage() {
   const [input, setInput] = useState("");
   const [isTyping, setIsTyping] = useState(false);
   const [rateLimitCooldown, setRateLimitCooldown] = useState(0);
+  const [isResetModalOpen, setIsResetModalOpen] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -211,22 +217,27 @@ export default function AssistantPage() {
     }
   };
 
-  const handleResetChat = () => {
-    if (
-      messages.length > 1 &&
-      !window.confirm(
-        "¿Estás seguro de que querés reiniciar la conversación?",
-      )
-    ) {
-      return;
-    }
+  const hasConversation = messages.some(
+    (message) => message.role === "user",
+  );
 
+  const handleOpenResetModal = () => {
+    if (!hasConversation || isTyping) return;
+    setIsResetModalOpen(true);
+  };
+
+  const handleCloseResetModal = useCallback(() => {
+    setIsResetModalOpen(false);
+  }, []);
+
+  const handleConfirmResetChat = () => {
     const freshMessage: ChatMessage = {
       ...INITIAL_MESSAGE,
       timestamp: Date.now(),
     };
 
     setMessages([freshMessage]);
+    setIsResetModalOpen(false);
 
     try {
       sessionStorage.removeItem(storageKey);
@@ -262,7 +273,7 @@ export default function AssistantPage() {
               </span>
             </div>
 
-            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted sm:text-base">
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted sm:text-base">
               Tu copiloto financiero inteligente. Consultas sobre tus
               balances, cotizaciones y educación financiera.
             </p>
@@ -271,10 +282,14 @@ export default function AssistantPage() {
           <Button
             type="button"
             variant="ghost"
-            onClick={handleResetChat}
-            disabled={isTyping}
+            onClick={handleOpenResetModal}
+            disabled={isTyping || !hasConversation}
             className="flex shrink-0 items-center gap-1.5 self-start text-sm font-medium text-muted hover:text-ink"
-            title="Reiniciar chat"
+            title={
+              hasConversation
+                ? "Reiniciar chat"
+                : "Enviá un mensaje para poder reiniciar el chat"
+            }
           >
             <svg
               className="size-4"
@@ -404,6 +419,32 @@ export default function AssistantPage() {
           </div>
         </div>
       </div>
+
+      <ConfirmModal
+        open={isResetModalOpen}
+        title="¿Reiniciar conversación?"
+        description="Se va a borrar el historial actual del chat y vas a empezar una conversación nueva con el asistente."
+        confirmLabel="Reiniciar chat"
+        cancelLabel="Cancelar"
+        tone="danger"
+        icon={
+          <svg
+            className="size-5"
+            fill="none"
+            viewBox="0 0 24 24"
+            strokeWidth={2}
+            stroke="currentColor"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99"
+            />
+          </svg>
+        }
+        onConfirm={handleConfirmResetChat}
+        onCancel={handleCloseResetModal}
+      />
     </AppLayout>
   );
 }

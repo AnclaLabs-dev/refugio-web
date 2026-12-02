@@ -136,7 +136,7 @@ export function QuotesPanel({ initialRates, autoRefresh = true }: QuotesPanelPro
   return (
     <section
       aria-labelledby="quotes-title"
-      className="min-w-0 rounded-2xl border border-line bg-surface/90 p-4 sm:p-5 shadow-xs transition-all"
+      className="min-w-0 rounded-2xl border border-line bg-surface p-5 shadow-xs transition-all sm:p-6"
     >
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
         <div>
@@ -144,10 +144,13 @@ export function QuotesPanel({ initialRates, autoRefresh = true }: QuotesPanelPro
             <h2 id="quotes-title" className="text-lg sm:text-xl font-extrabold text-ink tracking-tight">
               Cotizaciones de referencia
             </h2>
-            <span className="flex size-2 rounded-full bg-emerald-500 animate-pulse" title="Sincronizado con API" />
+            <span
+              aria-hidden="true"
+              className="flex size-2 rounded-full bg-emerald-500 animate-pulse"
+            />
           </div>
           <p className="text-xs text-muted mt-0.5">
-            Precios en vivo tomados de DolarApi y CoinGecko con caché en base de datos
+            Cotizaciones de referencia tomadas de DolarApi y CoinGecko
           </p>
         </div>
 
@@ -157,10 +160,13 @@ export function QuotesPanel({ initialRates, autoRefresh = true }: QuotesPanelPro
             onClick={() => void handleManualRefresh()}
             disabled={refreshing || loading}
             aria-label="Actualizar cotizaciones"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-page px-2.5 py-1 text-xs font-semibold text-muted hover:text-ink hover:border-brand/40 transition-colors cursor-pointer disabled:opacity-50"
-            title="Refrescar cotizaciones desde el servidor"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-line bg-page px-3 py-1.5 text-xs font-semibold text-muted hover:text-ink hover:border-brand/40 transition-colors cursor-pointer disabled:opacity-50"
+            title="Actualizar cotizaciones"
           >
-            <span className={`inline-block text-xs ${refreshing ? "animate-spin" : ""}`}>
+            <span
+              aria-hidden="true"
+              className={`inline-block text-xs ${refreshing ? "animate-spin" : ""}`}
+            >
               ↻
             </span>
             <span>{refreshing ? "Actualizando…" : "Actualizar"}</span>
@@ -173,15 +179,35 @@ export function QuotesPanel({ initialRates, autoRefresh = true }: QuotesPanelPro
       </p>
 
       {loading ? (
-        <div className="space-y-3 py-2" aria-busy="true">
+        <div
+          role="status"
+          aria-label="Cargando cotizaciones"
+          aria-busy="true"
+          className="divide-y divide-line"
+        >
+          <span className="sr-only">Cargando cotizaciones…</span>
           {[1, 2, 3].map((skeleton) => (
             <div
               key={skeleton}
-              className="grid grid-cols-3 gap-3 rounded-xl border border-line/40 bg-page/50 p-3 animate-pulse"
+              aria-hidden="true"
+              className="grid min-h-17 grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)] items-center gap-2 py-3.5 first:pt-1 last:pb-1 animate-pulse"
             >
-              <div className="h-4 w-24 bg-line/60 rounded" />
-              <div className="h-4 w-20 bg-line/60 rounded justify-self-center" />
-              <div className="h-4 w-20 bg-line/60 rounded justify-self-end" />
+              <div className="space-y-2 pr-2">
+                <div className="h-4 w-24 rounded bg-surface-soft" />
+                <div className="h-3 w-20 rounded bg-surface-soft" />
+              </div>
+              <div className="space-y-2 sm:justify-self-center">
+                <div className="h-2.5 w-12 rounded bg-surface-soft" />
+                <div className="h-4 w-20 rounded bg-surface-soft" />
+              </div>
+              <div className="space-y-2 sm:justify-self-center">
+                <div className="h-2.5 w-12 rounded bg-surface-soft" />
+                <div className="h-4 w-20 rounded bg-surface-soft" />
+              </div>
+              <div className="space-y-2 justify-self-end">
+                <div className="h-3 w-16 rounded bg-surface-soft" />
+                <div className="h-2.5 w-20 rounded bg-surface-soft" />
+              </div>
             </div>
           ))}
         </div>

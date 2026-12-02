@@ -139,7 +139,10 @@ function getTransferErrorMessage(error: unknown): string {
 }
 
 export default function TransferPage() {
-  useDocumentTitle("Transferir | Refugio");
+  useDocumentTitle(
+    "Transferir | Refugio",
+    "Enviá fondos simulados por alias a otras cuentas de Refugio de forma rápida y con confirmación previa.",
+  );
 
   const { firebaseUser } = useAuth();
 
@@ -453,22 +456,14 @@ export default function TransferPage() {
 
   return (
     <AppLayout>
-      <div className="relative isolate mx-auto min-w-0 max-w-3xl space-y-6">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-3xl"
-        >
-          <div className="absolute -right-16 top-0 size-64 rounded-full bg-taupe/15 blur-3xl" />
-          <div className="absolute -left-20 top-72 size-64 rounded-full bg-brand/5 blur-3xl" />
-        </div>
-
+      <div className="mx-auto min-w-0 max-w-5xl space-y-6">
         {/* Encabezado */}
-        <header className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1">
-            <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl text-ink">
+        <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+          <div className="min-w-0">
+            <h1 className="text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
               Transferir
             </h1>
-            <p className="text-xs sm:text-sm text-muted">
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted sm:text-base">
               Enviá pesos, dólares o cripto al instante y sin comisión a otra cuenta de Refugio usando su alias.
             </p>
           </div>
@@ -479,7 +474,7 @@ export default function TransferPage() {
               onClick={() => {
                 void handleCopyMyAlias();
               }}
-              className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-xs font-semibold text-ink shadow-2xs transition-colors hover:border-brand/50 hover:bg-surface-soft cursor-pointer"
+              className="inline-flex shrink-0 items-center gap-2 self-start rounded-xl border border-line bg-surface px-3 py-2 text-xs font-semibold text-ink shadow-2xs transition-colors hover:border-brand/50 hover:bg-surface-soft cursor-pointer"
               title="Copiar tu alias de Refugio"
             >
               <span className="text-muted">Tu alias:</span>
@@ -586,7 +581,7 @@ export default function TransferPage() {
             <form onSubmit={(e) => void handleLookupAlias(e)} className="space-y-4" noValidate>
               <Input
                 label="Alias de Refugio"
-                placeholder="ej. dante.caceres.refugio"
+                placeholder="ej. nombre.apellido.refugio"
                 value={aliasInput}
                 onChange={(e) => {
                   setAliasInput(e.target.value);
@@ -921,7 +916,7 @@ export default function TransferPage() {
         {step === "receipt" && result && (
           <section
             aria-labelledby="transfer-receipt-title"
-            className="rounded-2xl border border-line bg-surface p-6 sm:p-8 shadow-xs space-y-6"
+            className="rounded-2xl border border-line bg-surface p-5 shadow-xs space-y-6 sm:p-6"
           >
             <div className="flex flex-col items-center text-center space-y-2">
               <div

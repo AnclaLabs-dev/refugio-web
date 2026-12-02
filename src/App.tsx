@@ -3,10 +3,10 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
 import { ProtectedRoute } from "./components/layout/ProtectedRoute";
 import { RefugioLogo } from "./components/ui/RefugioLogo";
+import LandingPage from "./pages/LandingPage";
+import LoginPage from "./pages/LoginPage";
+import RegisterPage from "./pages/RegisterPage";
 
-const LandingPage = lazy(() => import("./pages/LandingPage"));
-const LoginPage = lazy(() => import("./pages/LoginPage"));
-const RegisterPage = lazy(() => import("./pages/RegisterPage"));
 const DashboardPage = lazy(() => import("./pages/DashboardPage"));
 const TradePage = lazy(() => import("./pages/TradePage"));
 const SwapPage = lazy(() => import("./pages/SwapPage"));
@@ -18,10 +18,14 @@ const ProfilePage = lazy(() => import("./pages/ProfilePage"));
 
 function PageLoader() {
   return (
-    <div className="min-h-screen bg-page flex flex-col items-center justify-center p-4">
+    <div
+      role="status"
+      aria-live="polite"
+      className="min-h-screen bg-page flex flex-col items-center justify-center p-4"
+    >
       <div className="flex flex-col items-center gap-4 animate-pulse">
         <RefugioLogo variant="isotype" size="lg" asLink={false} />
-        <span className="text-sm font-semibold text-muted">Cargando Refugio...</span>
+        <span className="text-sm font-semibold text-muted">Cargando Refugio…</span>
       </div>
     </div>
   );

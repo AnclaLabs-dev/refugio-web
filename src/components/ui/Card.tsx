@@ -10,7 +10,7 @@ export function Card({
       {...props}
       className={[
         "min-w-0 rounded-2xl border border-line",
-        "bg-surface p-4 text-ink sm:p-6",
+        "bg-surface p-5 text-ink shadow-xs sm:p-6",
         className,
       ].join(" ")}
     >

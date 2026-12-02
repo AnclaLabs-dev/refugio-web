@@ -57,9 +57,9 @@ export function AuthLayout({
 
           {/* Middle: Titular y bajada */}
           <div className="my-8">
-            <h1 className="text-3xl lg:text-[2.5rem] font-black text-ink tracking-tight leading-[1.12]">
+            <p className="text-3xl lg:text-[2.5rem] font-black text-ink tracking-tight leading-[1.12]">
               {heroHeadline}
-            </h1>
+            </p>
             <p className="text-muted text-sm lg:text-base mt-4 leading-relaxed max-w-xs font-normal">
               {heroSubtitle}
             </p>

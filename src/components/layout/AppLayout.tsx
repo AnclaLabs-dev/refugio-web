@@ -184,7 +184,7 @@ function DesktopNavigation() {
 function MobileNavigation() {
   return (
     <nav
-      aria-label="Navegación principal"
+      aria-label="Navegación móvil"
       className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(0,0,0,0.04)] backdrop-blur-md lg:hidden"
     >
       <div className="mx-auto grid max-w-lg grid-cols-7 gap-0.5 px-1 py-1.5">
