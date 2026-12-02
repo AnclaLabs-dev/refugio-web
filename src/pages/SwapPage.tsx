@@ -162,7 +162,10 @@ function removePending(storageKey: string) {
 }
 
 export default function SwapPage() {
-  useDocumentTitle("Intercambiar | Refugio");
+  useDocumentTitle(
+    "Intercambiar | Refugio",
+    "Intercambiá pares ARS/USD y USDT/BTC en tu billetera de simulación con cotizaciones de referencia actualizadas.",
+  );
 
   const { user } = useAuth();
 
@@ -509,13 +512,13 @@ function SwapContent({ userId }: { userId: string | null }) {
 
   return (
     <AppLayout>
-      <div className="mx-auto min-w-0 max-w-5xl">
-        <header className="mb-8">
+      <div className="mx-auto min-w-0 max-w-5xl space-y-6">
+        <header>
           <h1 className="text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
             Intercambiar
           </h1>
 
-          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted sm:text-base">
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted sm:text-base">
             Convertí ARS y USD o intercambiá USDT y BTC.
             Revisá las condiciones antes de confirmar.
           </p>
@@ -524,7 +527,7 @@ function SwapContent({ userId }: { userId: string | null }) {
         {result && (
           <section
             aria-labelledby="swap-result-title"
-            className="mb-6 rounded-3xl border border-line bg-success-surface p-5 sm:p-6"
+            className="rounded-2xl border border-line bg-success-surface p-5 shadow-xs sm:p-6"
           >
             <h2
               ref={resultHeading}
@@ -605,7 +608,7 @@ function SwapContent({ userId }: { userId: string | null }) {
         {pending && (
           <section
             aria-labelledby="swap-pending-title"
-            className="mb-6 rounded-3xl border border-line bg-warning-surface p-5"
+            className="rounded-2xl border border-line bg-warning-surface p-5 shadow-xs sm:p-6"
           >
             <h2
               id="swap-pending-title"
@@ -639,13 +642,13 @@ function SwapContent({ userId }: { userId: string | null }) {
         {confirmationError && (
           <p
             role="alert"
-            className="mb-6 rounded-xl bg-danger-surface p-4 text-sm text-danger"
+            className="rounded-xl bg-danger-surface p-4 text-sm text-danger"
           >
             {confirmationError}
           </p>
         )}
 
-        <div className="grid min-w-0 grid-cols-1 items-start gap-5 lg:grid-cols-3">
+        <div className="grid min-w-0 grid-cols-1 items-start gap-6 lg:grid-cols-3">
           <form
             id="swap-form"
             noValidate
@@ -653,7 +656,7 @@ function SwapContent({ userId }: { userId: string | null }) {
               void handlePreview(event);
             }}
             className={[
-              "min-w-0 rounded-3xl border border-line bg-surface p-5 sm:p-7",
+              "min-w-0 rounded-2xl border border-line bg-surface p-5 shadow-xs sm:p-6",
               quote ? "lg:col-span-1" : "lg:col-span-2",
             ].join(" ")}
           >
@@ -904,14 +907,14 @@ function SwapContent({ userId }: { userId: string | null }) {
 
           <aside
             className={[
-              "min-w-0 space-y-5",
+              "min-w-0 space-y-6",
               quote ? "lg:col-span-2" : "lg:col-span-1",
             ].join(" ")}
           >
             <section
               aria-labelledby="swap-preview-title"
               aria-busy={quoting}
-              className="rounded-3xl border border-line bg-surface p-5 sm:p-7"
+              className="rounded-2xl border border-line bg-surface p-5 shadow-xs sm:p-6"
             >
               <h2
                 ref={previewHeading}
@@ -1068,7 +1071,7 @@ function SwapContent({ userId }: { userId: string | null }) {
 
             <section
               aria-labelledby="swap-help-title"
-              className="rounded-3xl border border-line bg-surface p-5"
+              className="rounded-2xl border border-line bg-surface p-5 shadow-xs sm:p-6"
             >
               <h2
                 id="swap-help-title"

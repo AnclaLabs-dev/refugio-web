@@ -2,6 +2,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -28,53 +29,77 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
 
+  // Evita que onAuthStateChanged sincronice con /auth/sync antes de asignar displayName en register()
+  const isRegisteringRef = useRef(false);
+
   // Estados para vinculación de cuentas cuando ya existe el correo (Account Linking)
   const [pendingEmail, setPendingEmail] = useState<string | null>(null);
   const [pendingGoogleCredential, setPendingGoogleCredential] = useState<AuthCredential | null>(null);
 
   useEffect(() => {
+    let active = true;
+
     // onAuthStateChanged se suscribe a los cambios de estado en Firebase
-    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      if (isRegisteringRef.current) {
+        return;
+      }
+
       if (currentUser) {
         setFirebaseUser(currentUser);
-        // Fallback inicial mientras consultamos PostgreSQL
+        // Disponibilizamos la sesión de inmediato para no bloquear el primer render
         setUser({
           uid: currentUser.uid,
           email: currentUser.email,
           displayName: currentUser.displayName,
         });
+        setLoading(false);
 
-        // Consultamos PostgreSQL (la fuente de verdad de la base de datos)
-        try {
-          const token = await currentUser.getIdToken();
-          const res = await apiFetch<{ user: { name: string | null } }>("/auth/sync", {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify({ name: currentUser.displayName || "" }),
-          });
+        // Sincronizamos el perfil con PostgreSQL en segundo plano
+        void (async () => {
+          try {
+            const token = await currentUser.getIdToken();
+            const res = await apiFetch<{ user: { name: string | null } }>(
+              "/auth/sync",
+              {
+                method: "POST",
+                headers: {
+                  Authorization: `Bearer ${token}`,
+                },
+                body: JSON.stringify({ name: currentUser.displayName || "" }),
+              },
+            );
 
-          // Si el usuario tiene nombre en PostgreSQL, prevalece siempre como fuente de verdad
-          if (res.user?.name) {
-            setUser({
-              uid: currentUser.uid,
-              email: currentUser.email,
-              displayName: res.user.name,
-            });
+            // Si el usuario tiene nombre en PostgreSQL, prevalece como fuente de verdad
+            if (active && res.user?.name) {
+              setUser((previous) =>
+                previous && previous.uid === currentUser.uid
+                  ? {
+                      ...previous,
+                      displayName: res.user.name,
+                    }
+                  : previous,
+              );
+            }
+          } catch (apiError) {
+            console.warn(
+              "Advertencia al sincronizar perfil con PostgreSQL:",
+              apiError,
+            );
           }
-        } catch (apiError) {
-          console.warn("Advertencia al sincronizar perfil con PostgreSQL:", apiError);
-        }
+        })();
       } else {
         setFirebaseUser(null);
         setUser(null);
+        setLoading(false);
       }
-      setLoading(false);
     });
 
     // Cleanup al desmontar el componente
-    return () => unsubscribe();
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, []);
 
   const syncUserWithBackend = async (fUser: FirebaseUser, overrideName?: string) => {
@@ -101,19 +126,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const register = async (email: string, pass: string, name: string) => {
-    // 1. Crear usuario en Firebase Auth
-    const cred = await createUserWithEmailAndPassword(auth, email, pass);
+    isRegisteringRef.current = true;
+    try {
+      // 1. Crear usuario en Firebase Auth
+      const cred = await createUserWithEmailAndPassword(auth, email, pass);
 
-    // 2. Asignar el nombre en el perfil de Firebase
-    await updateProfile(cred.user, { displayName: name });
+      // 2. Asignar el nombre en el perfil de Firebase
+      await updateProfile(cred.user, { displayName: name });
 
-    // 3. Sincronizar con el Backend de Railway (crea usuario en Postgres, wallet y saldos)
-    await syncUserWithBackend(cred.user, name);
+      // 3. Sincronizar con el Backend de Railway (crea usuario en Postgres, wallet, saldos y alias con el nombre)
+      await syncUserWithBackend(cred.user, name);
 
-    // 4. Cerramos sesión por seguridad (solicitud de Caro) para que ingrese desde login
-    await signOut(auth);
-    setFirebaseUser(null);
-    setUser(null);
+      // 4. Cerramos sesión por seguridad (solicitud de Caro) para que ingrese desde login
+      await signOut(auth);
+      setFirebaseUser(null);
+      setUser(null);
+    } finally {
+      isRegisteringRef.current = false;
+    }
   };
 
   const login = async (email: string, pass: string) => {

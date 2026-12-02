@@ -1,12 +1,14 @@
 import type {
   ButtonHTMLAttributes,
   ReactNode,
+  Ref,
 } from "react";
 
-type ButtonVariant = "primary" | "secondary" | "ghost";
+type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 
 interface ButtonProps
   extends ButtonHTMLAttributes<HTMLButtonElement> {
+  ref?: Ref<HTMLButtonElement>;
   children: ReactNode;
   variant?: ButtonVariant;
   loading?: boolean;
@@ -25,9 +27,14 @@ const variantStyles: Record<ButtonVariant, string> = {
   ghost:
     "border-transparent bg-transparent text-brand " +
     "enabled:hover:bg-brand-soft",
+
+  danger:
+    "border-transparent bg-danger text-on-brand " +
+    "enabled:hover:bg-danger/90",
 };
 
 export function Button({
+  ref,
   children,
   variant = "primary",
   loading = false,
@@ -39,6 +46,7 @@ export function Button({
 }: ButtonProps) {
   return (
     <button
+      ref={ref}
       {...props}
       type={type}
       disabled={disabled || loading}

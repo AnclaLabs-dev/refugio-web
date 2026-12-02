@@ -206,15 +206,23 @@ export default function LandingPage() {
   const [ratesStatus, setRatesStatus] = useState<
     "loading" | "success" | "error"
   >("loading");
+  const [ratesRefreshing, setRatesRefreshing] = useState(false);
   const [ratesAttempt, setRatesAttempt] = useState(0);
 
-  useDocumentTitle("Refugio | Tu billetera digital contra la inflación");
+  useDocumentTitle(
+    "Refugio | Tu billetera digital contra la inflación",
+    "Protegé el valor de tus pesos pasando a dólares, USDT y Bitcoin con tasas transparentes en tiempo real y cotizaciones claras en un solo lugar.",
+  );
 
   useEffect(() => {
     const controller = new AbortController();
 
     async function loadRates() {
-      setRatesStatus("loading");
+      if (ratesAttempt === 0) {
+        setRatesStatus("loading");
+      } else {
+        setRatesRefreshing(true);
+      }
 
       try {
         const response = await getRates(controller.signal);
@@ -225,8 +233,16 @@ export default function LandingPage() {
         }
       } catch {
         if (!controller.signal.aborted) {
-          setRates([]);
-          setRatesStatus("error");
+          setRates((previous) => {
+            if (previous.length === 0) {
+              setRatesStatus("error");
+            }
+            return previous;
+          });
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setRatesRefreshing(false);
         }
       }
     }
@@ -447,14 +463,14 @@ export default function LandingPage() {
               <div className="relative mx-auto w-full min-w-0 max-w-md lg:col-span-5">
                 <div className="overflow-hidden rounded-3xl border border-line bg-surface p-4 shadow-xl sm:p-6">
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                    <RefugioLogo to="/" size="sm" />
+                    <RefugioLogo asLink={false} size="sm" />
 
                     <span className="rounded-full bg-brand-soft px-2.5 py-1 text-[11px] font-semibold text-brand">
                       Vista ilustrativa
                     </span>
                   </div>
 
-                  <div className="relative overflow-hidden rounded-2xl bg-[#95877D] p-4 text-white sm:p-5">
+                  <div className="relative overflow-hidden rounded-2xl bg-[#6E6259] p-4 text-white sm:p-5">
                     <svg
                       viewBox="0 0 100 120"
                       fill="none"
@@ -606,12 +622,43 @@ export default function LandingPage() {
             />
 
             {ratesStatus === "loading" && (
-              <p
-                role="status"
-                className="rounded-xl border border-line bg-page p-5 text-center text-sm text-muted"
-              >
-                Consultando cotizaciones…
-              </p>
+              <div role="status" aria-label="Consultando cotizaciones">
+                <span className="sr-only">Consultando cotizaciones…</span>
+                <div
+                  aria-hidden="true"
+                  className="grid min-w-0 grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3"
+                >
+                  {[1, 2, 3].map((item) => (
+                    <div
+                      key={item}
+                      className="flex min-h-60 animate-pulse flex-col rounded-3xl border border-line bg-page p-5 sm:p-6"
+                    >
+                      <div className="h-5 w-40 rounded bg-surface-soft" />
+                      <div className="mt-5 grid grid-cols-2 gap-4">
+                        <div className="space-y-2">
+                          <div className="h-3 w-14 rounded bg-surface-soft" />
+                          <div className="h-6 w-24 rounded bg-surface-soft" />
+                        </div>
+                        <div className="space-y-2">
+                          <div className="h-3 w-14 rounded bg-surface-soft" />
+                          <div className="h-6 w-24 rounded bg-surface-soft" />
+                        </div>
+                      </div>
+                      <div className="mt-auto space-y-2 border-t border-line/60 pt-4">
+                        <div className="h-3 w-28 rounded bg-surface-soft" />
+                        <div className="h-3 w-36 rounded bg-surface-soft" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div
+                  aria-hidden="true"
+                  className="mx-auto mt-6 flex min-h-22 max-w-2xl flex-col items-center justify-center gap-3 animate-pulse"
+                >
+                  <div className="h-3 w-72 max-w-full rounded bg-surface-soft" />
+                  <div className="h-11 w-44 rounded-xl bg-surface-soft" />
+                </div>
+              </div>
             )}
 
             {ratesStatus === "error" && (
@@ -735,9 +782,12 @@ export default function LandingPage() {
                     <button
                       type="button"
                       onClick={refreshRates}
-                      className="min-h-11 rounded-xl border border-line px-4 py-2 text-xs font-semibold text-brand hover:bg-brand-soft"
+                      disabled={ratesRefreshing}
+                      className="min-h-11 rounded-xl border border-line px-4 py-2 text-xs font-semibold text-brand hover:bg-brand-soft disabled:opacity-60"
                     >
-                      Actualizar cotizaciones
+                      {ratesRefreshing
+                        ? "Actualizando cotizaciones…"
+                        : "Actualizar cotizaciones"}
                     </button>
                   </div>
                 </>

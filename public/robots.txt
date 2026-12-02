@@ -1,5 +1,4 @@
 User-agent: *
 Allow: /
-Disallow: /dashboard
 
-Sitemap: https://refugio.app/sitemap.xml
+Sitemap: https://refugio-web-seven.vercel.app/sitemap.xml

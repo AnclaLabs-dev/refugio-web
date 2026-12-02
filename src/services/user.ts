@@ -5,8 +5,8 @@ export interface BackendUser {
   firebase_uid: string;
   email: string;
   name: string | null;
-  alias?: string | null;
-  alias_updated_at?: string | null;
+  alias: string;
+  alias_updated_at: string | null;
   created_at: string;
 }
 
@@ -43,6 +43,19 @@ export async function updateUserName(name: string, signal?: AbortSignal): Promis
   const data = await apiFetch<MeResponse>("/me", {
     method: "PATCH",
     body: JSON.stringify({ name }),
+    signal,
+  });
+
+  return data.user;
+}
+
+/**
+ * Actualiza el alias del usuario en PostgreSQL a través de PATCH /me.
+ */
+export async function updateUserAlias(alias: string, signal?: AbortSignal): Promise<BackendUser> {
+  const data = await apiFetch<MeResponse>("/me", {
+    method: "PATCH",
+    body: JSON.stringify({ alias }),
     signal,
   });
 
