@@ -323,7 +323,7 @@ describe("Comprar y vender", () => {
 
     expect(
       screen.getByRole("button", {
-        name: "Confirmar conversión",
+        name: "Confirmar compra",
       }),
     ).toBeDisabled();
 
@@ -481,7 +481,7 @@ describe("Comprar y vender", () => {
 
     expect(
       screen.queryByRole("button", {
-        name: "Confirmar conversión",
+        name: "Confirmar compra",
       }),
     ).not.toBeInTheDocument();
 
@@ -502,7 +502,7 @@ describe("Comprar y vender", () => {
 
     expect(
       screen.getByRole("button", {
-        name: "Confirmar conversión",
+        name: "Confirmar compra",
       }),
     ).toBeDisabled();
 
@@ -514,20 +514,28 @@ describe("Comprar y vender", () => {
 
     const user = await requestPreview();
 
-    await user.click(
-      await screen.findByRole("checkbox"),
+    const checkbox = await screen.findByRole("checkbox");
+
+    expect(checkbox.closest("label")).toHaveTextContent(
+      "La compra se ejecuta con la cotización vigente al confirmar y puede variar.",
     );
+
+    await user.click(checkbox);
 
     await user.click(
       screen.getByRole("button", {
-        name: "Confirmar conversión",
+        name: "Confirmar compra",
       }),
     );
 
     expect(
       await screen.findByRole("heading", {
-        name: "Conversión realizada",
+        name: "Compra realizada",
       }),
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByText("La compra se completó correctamente."),
     ).toBeInTheDocument();
 
     expect(createExchange).toHaveBeenCalledTimes(1);
@@ -566,7 +574,7 @@ describe("Comprar y vender", () => {
 
     await user.click(
       screen.getByRole("button", {
-        name: "Confirmar conversión",
+        name: "Confirmar compra",
       }),
     );
 
@@ -578,7 +586,7 @@ describe("Comprar y vender", () => {
 
     expect(
       screen.queryByRole("heading", {
-        name: "Conversión realizada",
+        name: "Compra realizada",
       }),
     ).not.toBeInTheDocument();
 
@@ -608,7 +616,7 @@ describe("Comprar y vender", () => {
 
     await user.click(
       screen.getByRole("button", {
-        name: "Confirmar conversión",
+        name: "Confirmar compra",
       }),
     );
 
@@ -630,7 +638,7 @@ describe("Comprar y vender", () => {
     await user.click(retryButton);
 
     await screen.findByRole("heading", {
-      name: "Conversión realizada",
+      name: "Compra realizada",
     });
 
     expect(createExchange).toHaveBeenCalledTimes(2);
@@ -642,5 +650,151 @@ describe("Comprar y vender", () => {
     expect(
       sessionStorage.getItem(PENDING_EXCHANGE_KEY),
     ).toBeNull();
+  });
+
+  it("muestra textos de venta al cotizar y confirmar una venta", async () => {
+    vi.mocked(getExchangeQuote).mockResolvedValue({
+      quote: makeQuote({
+        from_currency: "USDT",
+        from_amount: "10",
+        to_currency: "ARS",
+        to_amount: "15000.00",
+        rate: "1500",
+        type: "SELL",
+      }),
+    });
+
+    const user = userEvent.setup();
+    renderPage();
+    await waitForWallet();
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "Vender",
+      }),
+    );
+
+    await user.type(
+      screen.getByLabelText(/Monto que entregás en USDT/),
+      "10",
+    );
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "Ver vista previa",
+      }),
+    );
+
+    const checkbox = await screen.findByRole("checkbox");
+
+    expect(checkbox.closest("label")).toHaveTextContent(
+      "La venta se ejecuta con la cotización vigente al confirmar y puede variar.",
+    );
+
+    const confirmButton = screen.getByRole("button", {
+      name: "Confirmar venta",
+    });
+
+    expect(confirmButton).toBeDisabled();
+
+    await user.click(checkbox);
+    await user.click(confirmButton);
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "Venta realizada",
+      }),
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByText("La venta se completó correctamente."),
+    ).toBeInTheDocument();
+
+    expect(
+      screen.queryByText(/conversión/i),
+    ).not.toBeInTheDocument();
+  });
+
+  it("muestra textos de venta al recuperar una venta pendiente tras recargar", async () => {
+    sessionStorage.setItem(
+      PENDING_EXCHANGE_KEY,
+      JSON.stringify({
+        from: "BTC",
+        to: "ARS",
+        amount: "0.001",
+        idempotency_key: "pending-sell-key-1234",
+      }),
+    );
+
+    const user = userEvent.setup();
+    renderPage();
+    await waitForWallet();
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "Recuperar resultado o reintentar",
+      }),
+    );
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "Venta realizada",
+      }),
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByText("La venta se completó correctamente."),
+    ).toBeInTheDocument();
+  });
+
+  it("indica que la venta ya fue realizada si falla la recarga de saldos posterior", async () => {
+    vi.mocked(getWallet)
+      .mockResolvedValueOnce(walletResponse())
+      .mockRejectedValueOnce(new Error("Network error"));
+
+    vi.mocked(getExchangeQuote).mockResolvedValue({
+      quote: makeQuote({
+        from_currency: "USDT",
+        from_amount: "10",
+        to_currency: "ARS",
+        to_amount: "15000.00",
+        rate: "1500",
+        type: "SELL",
+      }),
+    });
+
+    const user = userEvent.setup();
+    renderPage();
+    await waitForWallet();
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "Vender",
+      }),
+    );
+
+    await user.type(
+      screen.getByLabelText(/Monto que entregás en USDT/),
+      "10",
+    );
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "Ver vista previa",
+      }),
+    );
+
+    await user.click(await screen.findByRole("checkbox"));
+    await user.click(
+      screen.getByRole("button", {
+        name: "Confirmar venta",
+      }),
+    );
+
+    expect(
+      await screen.findByRole("alert"),
+    ).toHaveTextContent(
+      "No pudimos actualizar tu saldo. La venta ya fue realizada; reintentá solo la consulta de saldos.",
+    );
   });
 });

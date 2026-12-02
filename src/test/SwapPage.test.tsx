@@ -589,6 +589,10 @@ describe("Intercambiar", () => {
       }),
     ).toBeInTheDocument();
 
+    expect(
+      screen.getByText("El intercambio se completó correctamente."),
+    ).toBeInTheDocument();
+
     expect(createExchange).toHaveBeenCalledTimes(1);
 
     expect(createExchange).toHaveBeenCalledWith({
@@ -700,6 +704,16 @@ describe("Intercambiar", () => {
     const retryButton = await screen.findByRole("button", {
       name: "Recuperar resultado o reintentar",
     });
+
+    expect(
+      screen.getByRole("heading", {
+        name: "Intercambio pendiente de respuesta",
+      }),
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByText(/antes de iniciar otro intercambio\./),
+    ).toBeInTheDocument();
 
     await waitFor(() => {
       expect(retryButton).toBeEnabled();
