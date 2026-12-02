@@ -64,7 +64,7 @@
   --color-focus: var(--focus);
 
   /* Tipografía */
-  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
 }
 
 @layer base {
