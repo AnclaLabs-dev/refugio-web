@@ -23,6 +23,7 @@ import {
   getWallet,
   type WalletBalance,
 } from "../services/wallet";
+import { validateOperationAmount } from "../utils/validateOperationAmount";
 
 type TradeMode = "buy" | "sell";
 type FiatCurrency = "ARS" | "USD";
@@ -64,32 +65,6 @@ function formatSpread(value: string): string {
   return `${formatAmount(
     `${sign}${percentInteger}.${percentFraction}`,
   )} %`;
-}
-
-function exceedsBalance(amount: string, balance: string): boolean {
-  const [amountInteger, amountFraction = ""] = amount.split(".");
-  const [balanceInteger, balanceFraction = ""] = balance.split(".");
-
-  const leftInteger = amountInteger.replace(/^0+(?=\d)/, "");
-  const rightInteger = balanceInteger.replace(/^0+(?=\d)/, "");
-
-  if (leftInteger.length !== rightInteger.length) {
-    return leftInteger.length > rightInteger.length;
-  }
-
-  if (leftInteger !== rightInteger) {
-    return leftInteger > rightInteger;
-  }
-
-  const decimals = Math.max(
-    amountFraction.length,
-    balanceFraction.length,
-  );
-
-  return (
-    amountFraction.padEnd(decimals, "0") >
-    balanceFraction.padEnd(decimals, "0")
-  );
 }
 
 function formatDate(value: string): string {
@@ -219,6 +194,7 @@ function TradeContent({ userId }: { userId: string | null }) {
   const [fiat, setFiat] = useState<FiatCurrency>("ARS");
   const [crypto, setCrypto] = useState<CryptoCurrency>("USDT");
   const [amount, setAmount] = useState("");
+  const [amountBlurred, setAmountBlurred] = useState(false);
 
   const [balances, setBalances] = useState<WalletBalance[]>([]);
   const [walletStatus, setWalletStatus] = useState<
@@ -261,6 +237,26 @@ function TradeContent({ userId }: { userId: string | null }) {
   const sourceBalance = balances.find(
     (balance) => balance.currency_code === from,
   );
+
+  const amountValidation = validateOperationAmount(
+    amount,
+    from,
+    walletStatus === "success" ? sourceBalance : undefined,
+  );
+
+  const incompleteDecimal = /^\d+[.,]$/.test(amount.trim());
+
+  const liveAmountError =
+    amount.trim() && (!incompleteDecimal || amountBlurred)
+      ? amountValidation.error
+      : "";
+
+  const displayedAmountError = amountError || liveAmountError;
+
+  const canPreview =
+    !locked &&
+    walletStatus === "success" &&
+    amountValidation.isValid;
 
   useEffect(() => {
     mounted.current = true;
@@ -342,6 +338,7 @@ function TradeContent({ userId }: { userId: string | null }) {
 
     setMode(nextMode);
     setAmount("");
+    setAmountBlurred(false);
     clearPreview();
   }
 
@@ -355,6 +352,7 @@ function TradeContent({ userId }: { userId: string | null }) {
     }
 
     setAmount("");
+    setAmountBlurred(false);
     clearPreview();
   }
 
@@ -368,12 +366,16 @@ function TradeContent({ userId }: { userId: string | null }) {
     }
 
     setAmount("");
+    setAmountBlurred(false);
     clearPreview();
   }
 
   function showAmountError(message: string) {
     setAmountError(message);
-    amountInput.current?.focus();
+
+    window.requestAnimationFrame(() => {
+      amountInput.current?.focus();
+    });
   }
 
   async function handlePreview(event: FormEvent<HTMLFormElement>) {
@@ -387,51 +389,37 @@ function TradeContent({ userId }: { userId: string | null }) {
       return;
     }
 
-    // Se conserva la vista previa anterior durante la actualización.
-    // Si la consulta falla, se descarta y vuelve a abrirse el formulario.
     setAccepted(false);
     setAmountError("");
+    setAmountBlurred(true);
     setRequestError("");
     setConfirmationError("");
     setResult(null);
 
-    const normalizedAmount = amount.trim().replace(",", ".");
+    // Se valida también al enviar, aunque el botón esté deshabilitado.
+    const validation = validateOperationAmount(
+      amount,
+      from,
+      walletStatus === "success" ? sourceBalance : undefined,
+    );
 
-    if (!/^\d+(?:\.\d+)?$/.test(normalizedAmount)) {
+    if (!validation.normalizedAmount) {
       setQuote(null);
-      showAmountError(
-        "Ingresá un monto válido, sin separadores de miles. Podés usar coma o punto decimal.",
-      );
+      showAmountError("Ingresá el monto que querés entregar.");
       return;
     }
 
-    if (!/[1-9]/.test(normalizedAmount)) {
+    if (validation.error) {
       setQuote(null);
-      showAmountError("El monto debe ser mayor que cero.");
+      showAmountError(validation.error);
       return;
     }
 
-    if (!sourceBalance || walletStatus !== "success") {
+    if (!validation.isValid) {
       setQuote(null);
       setRequestError(
         "Necesitamos consultar tu saldo antes de continuar.",
       );
-      return;
-    }
-
-    const decimals = normalizedAmount.split(".")[1]?.length ?? 0;
-
-    if (decimals > sourceBalance.decimals) {
-      setQuote(null);
-      showAmountError(
-        `${from} admite hasta ${sourceBalance.decimals} decimales.`,
-      );
-      return;
-    }
-
-    if (exceedsBalance(normalizedAmount, sourceBalance.amount)) {
-      setQuote(null);
-      showAmountError("El monto supera tu saldo disponible.");
       return;
     }
 
@@ -443,7 +431,11 @@ function TradeContent({ userId }: { userId: string | null }) {
 
     try {
       const response = await getExchangeQuote(
-        { from, to, amount: normalizedAmount },
+        {
+          from,
+          to,
+          amount: validation.normalizedAmount,
+        },
         controller.signal,
       );
 
@@ -524,6 +516,7 @@ function TradeContent({ userId }: { userId: string | null }) {
       setQuote(null);
       setAccepted(false);
       setAmount("");
+      setAmountBlurred(false);
       setWalletAttempt((value) => value + 1);
     } catch (error) {
       if (!mounted.current) return;
@@ -862,21 +855,29 @@ function TradeContent({ userId }: { userId: string | null }) {
                   value={amount}
                   onChange={(event) => {
                     setAmount(event.target.value);
+                    setAmountBlurred(false);
                     clearPreview();
+                  }}
+                  onBlur={() => {
+                    setAmountBlurred(true);
                   }}
                   aria-describedby={[
                     "trade-amount-hint",
                     "trade-balance",
-                    amountError ? "trade-amount-error" : "",
+                    displayedAmountError ? "trade-amount-error" : "",
                   ]
                     .filter(Boolean)
                     .join(" ")}
-                  aria-invalid={amountError ? true : undefined}
+                  aria-invalid={
+                    displayedAmountError ? true : undefined
+                  }
                   placeholder="0"
                   className={[
                     "mt-3 min-h-12 w-full min-w-0 rounded-xl border",
                     "bg-surface px-3 py-2 text-xl font-bold tabular-nums",
-                    amountError ? "border-danger" : "border-line",
+                    displayedAmountError
+                      ? "border-danger"
+                      : "border-line",
                   ].join(" ")}
                 />
 
@@ -884,16 +885,17 @@ function TradeContent({ userId }: { userId: string | null }) {
                   id="trade-amount-hint"
                   className="mt-2 text-xs text-muted"
                 >
-                  Sin separadores de miles. Recibirás {to}.
+                  Sin separadores de miles. Podés usar coma o punto
+                  decimal. Recibirás {to}.
                 </p>
 
-                {amountError && (
+                {displayedAmountError && (
                   <p
                     id="trade-amount-error"
                     role="alert"
                     className="mt-2 text-sm text-danger"
                   >
-                    {amountError}
+                    {displayedAmountError}
                   </p>
                 )}
 
@@ -915,13 +917,7 @@ function TradeContent({ userId }: { userId: string | null }) {
                 type="submit"
                 loading={quoting}
                 loadingText="Consultando…"
-                disabled={
-                  confirming ||
-                  pending !== null ||
-                  walletStatus !== "success" ||
-                  !sourceBalance ||
-                  !amount.trim()
-                }
+                disabled={!canPreview}
                 className="w-full"
               >
                 Ver vista previa
@@ -1031,9 +1027,7 @@ function TradeContent({ userId }: { userId: string | null }) {
                     </div>
 
                     <div>
-                      <dt className="text-xs text-muted">
-                        Fuente
-                      </dt>
+                      <dt className="text-xs text-muted">Fuente</dt>
                       <dd className="mt-1 wrap-anywhere text-xs">
                         {quote.rate_source}
                       </dd>
@@ -1087,7 +1081,7 @@ function TradeContent({ userId }: { userId: string | null }) {
                       type="submit"
                       form="trade-form"
                       variant="secondary"
-                      disabled={locked}
+                      disabled={!canPreview}
                       className="w-full"
                     >
                       Actualizar vista previa
