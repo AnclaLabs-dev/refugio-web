@@ -2,6 +2,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
@@ -19,6 +20,7 @@ import {
   getGoals,
   updateGoal,
   type ActiveSavingsGoal,
+  type GoalProgress,
 } from "../services/goals";
 import { getWalletSummary } from "../services/summary";
 import {
@@ -38,6 +40,20 @@ vi.mock("../services/summary", () => ({
 }));
 
 let savedGoal: ActiveSavingsGoal | null = null;
+
+function makeServerProgress(
+  overrides: Partial<GoalProgress> = {},
+): GoalProgress {
+  return {
+    current_usd: "920.00",
+    remaining_usd: "80.00",
+    percent: "92.00",
+    achieved: false,
+    valued_at: "2026-11-30T12:00:00.000Z",
+    stale: false,
+    ...overrides,
+  };
+}
 
 async function fillGoal(
   user: ReturnType<typeof userEvent.setup>,
@@ -73,7 +89,10 @@ describe("Metas de ahorro", () => {
     vi.mocked(createGoal)
       .mockReset()
       .mockImplementation(async (params) => {
-        savedGoal = makeGoal(params);
+        savedGoal = makeGoal({
+          ...params,
+          progress: null,
+        });
 
         return { goal: savedGoal };
       });
@@ -85,6 +104,7 @@ describe("Metas de ahorro", () => {
           ...savedGoal,
           ...params,
           id,
+          progress: null,
         });
 
         return { goal: savedGoal };
@@ -221,9 +241,37 @@ describe("Metas de ahorro", () => {
     expect(createGoal).not.toHaveBeenCalled();
   });
 
-  it("calcula el progreso sin ARS y sin asumir paridad de USDT", async () => {
+  it("muestra los pesos y su equivalente en USD", async () => {
+    render(<GoalsPage />);
+
+    const composition =
+      await screen.findByRole("region", {
+        name: "Composición de tus saldos valuados en USD",
+      });
+
+    expect(
+      within(composition).getByText("ARS"),
+    ).toBeInTheDocument();
+
+    expect(
+      within(composition).getByText(
+        "1.000.000,00 ARS",
+      ),
+    ).toBeInTheDocument();
+
+    expect(
+      within(composition).getByText("US$ 625,00"),
+    ).toBeInTheDocument();
+
+    expect(
+      within(composition).getByText("US$ 920,00"),
+    ).toBeInTheDocument();
+  });
+
+  it("usa el progreso del servidor incluyendo el patrimonio en ARS", async () => {
     savedGoal = makeGoal({
       target_usd: "1000.00",
+      progress: makeServerProgress(),
     });
 
     render(<GoalsPage />);
@@ -231,22 +279,61 @@ describe("Metas de ahorro", () => {
     const progress =
       await screen.findByRole("progressbar");
 
-    // USD 100 + USDT valuado en USD 195 + BTC 0 = USD 295.
-    // El equivalente de ARS no se considera para la meta.
     expect(progress).toHaveAttribute(
       "aria-valuenow",
-      "29.5",
+      "92",
     );
 
     expect(progress).toHaveAttribute(
       "aria-valuetext",
-      "29,50 por ciento del objetivo",
+      "92,00 por ciento del objetivo",
     );
+
+    expect(
+      screen.getByText(
+        "Faltan US$ 80,00 para alcanzar el objetivo.",
+      ),
+    ).toBeInTheDocument();
   });
 
-  it("limita la barra al 100 % cuando supera el objetivo", async () => {
+  it("respeta el progreso del servidor si tiene otra fecha de valuación", async () => {
+    savedGoal = makeGoal({
+      target_usd: "1000.00",
+      progress: makeServerProgress({
+        current_usd: "925.00",
+        remaining_usd: "75.00",
+        percent: "92.50",
+        valued_at: "2026-11-30T12:01:00.000Z",
+      }),
+    });
+
+    render(<GoalsPage />);
+
+    const progress =
+      await screen.findByRole("progressbar");
+
+    // /wallet/summary informa 920, pero /goals informa 925
+    // en una consulta posterior. No recalculamos la barra.
+    expect(progress).toHaveAttribute(
+      "aria-valuenow",
+      "92.5",
+    );
+
+    expect(
+      screen.getByText(
+        "Faltan US$ 75,00 para alcanzar el objetivo.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("limita la barra al 100 % y conserva el porcentaje real del servidor", async () => {
     savedGoal = makeGoal({
       target_usd: "100.00",
+      progress: makeServerProgress({
+        remaining_usd: "0.00",
+        percent: "920.00",
+        achieved: true,
+      }),
     });
 
     render(<GoalsPage />);
@@ -261,8 +348,56 @@ describe("Metas de ahorro", () => {
 
     expect(progress).toHaveAttribute(
       "aria-valuetext",
-      "295,00 por ciento del objetivo",
+      "920,00 por ciento del objetivo",
     );
+
+    expect(
+      screen.getByText(
+        "Tu ahorro de referencia alcanza o supera este objetivo.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("conserva la meta cuando el servidor no puede calcular el progreso", async () => {
+    savedGoal = makeGoal({
+      progress: null,
+    });
+
+    render(<GoalsPage />);
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "Fondo de emergencia",
+      }),
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByText(/El progreso no está disponible/),
+    ).toBeInTheDocument();
+
+    expect(
+      screen.queryByRole("progressbar"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("avisa cuando el progreso usa cotizaciones desactualizadas", async () => {
+    savedGoal = makeGoal({
+      progress: makeServerProgress({
+        stale: true,
+      }),
+    });
+
+    render(<GoalsPage />);
+
+    expect(
+      await screen.findByText(
+        /El progreso de la meta utiliza cotizaciones desactualizadas/,
+      ),
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByRole("progressbar"),
+    ).toHaveAttribute("aria-valuenow", "92");
   });
 
   it("muestra el error de carga sin presentar una cuenta vacía", async () => {
@@ -291,8 +426,10 @@ describe("Metas de ahorro", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("conserva la meta si falla la valuación", async () => {
-    savedGoal = makeGoal();
+  it("mantiene el progreso de /goals si falla la composición de saldos", async () => {
+    savedGoal = makeGoal({
+      progress: makeServerProgress(),
+    });
 
     vi.mocked(getWalletSummary).mockRejectedValue(
       new ApiError("Sin cotizaciones", 503),
@@ -313,8 +450,8 @@ describe("Metas de ahorro", () => {
     );
 
     expect(
-      screen.queryByRole("progressbar"),
-    ).not.toBeInTheDocument();
+      screen.getByRole("progressbar"),
+    ).toHaveAttribute("aria-valuenow", "92");
 
     expect(createGoal).not.toHaveBeenCalled();
     expect(updateGoal).not.toHaveBeenCalled();
@@ -325,6 +462,7 @@ describe("Metas de ahorro", () => {
       async () => {
         savedGoal = makeGoal({
           name: "Meta creada desde otra pestaña",
+          progress: makeServerProgress(),
         });
 
         throw new ApiError(
