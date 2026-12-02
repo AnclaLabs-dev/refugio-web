@@ -81,6 +81,23 @@ export function makeQuote(
   };
 }
 
+const currencyRank: Record<CreateExchangeParams["from"], number> = {
+  ARS: 0,
+  USD: 1,
+  USDT: 2,
+  BTC: 2,
+};
+
+function classifyExchangeType(
+  from: CreateExchangeParams["from"],
+  to: CreateExchangeParams["to"],
+): "BUY" | "SELL" | "EXCHANGE" {
+  const diff = currencyRank[to] - currencyRank[from];
+  if (diff > 0) return "BUY";
+  if (diff < 0) return "SELL";
+  return "EXCHANGE";
+}
+
 export function makeExchangeResult(
   operation: CreateExchangeParams,
 ): ExchangeResult {
@@ -88,7 +105,7 @@ export function makeExchangeResult(
     replayed: false,
     exchange: {
       id: "exchange-test",
-      type: "EXCHANGE",
+      type: classifyExchangeType(operation.from, operation.to),
       from_currency: operation.from,
       from_amount: operation.amount,
       from_balance_after: "90.00",

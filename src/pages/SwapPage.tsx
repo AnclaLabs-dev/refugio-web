@@ -543,7 +543,7 @@ function SwapContent({ userId }: { userId: string | null }) {
             <p className="mt-2 text-sm leading-relaxed">
               {result.replayed
                 ? "Recuperamos una operación ya procesada sin volver a modificar los saldos."
-                : "La conversión se completó correctamente."}
+                : "El intercambio se completó correctamente."}
             </p>
 
             <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -614,7 +614,7 @@ function SwapContent({ userId }: { userId: string | null }) {
               id="swap-pending-title"
               className="text-xl font-bold text-warning"
             >
-              Conversión pendiente de respuesta
+              Intercambio pendiente de respuesta
             </h2>
 
             <p className="mt-2 text-sm leading-relaxed">
@@ -623,7 +623,7 @@ function SwapContent({ userId }: { userId: string | null }) {
                 {formatAmount(pending.amount)} {pending.from}
               </strong>{" "}
               para recibir {pending.to}. Recuperá su resultado antes
-              de iniciar otra conversión.
+              de iniciar otro intercambio.
             </p>
 
             <Button
