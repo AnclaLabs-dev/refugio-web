@@ -31,7 +31,10 @@ function getCooldownRemaining(updatedAtStr: string | null): {
 }
 
 export default function ProfilePage() {
-  useDocumentTitle("Mi Perfil | Refugio");
+  useDocumentTitle(
+    "Mi Perfil | Refugio",
+    "Administrá tus datos personales, alias de billetera y configuración de cuenta en Refugio.",
+  );
 
   const { user, firebaseUser, logout, updateProfileName } = useAuth();
   const navigate = useNavigate();

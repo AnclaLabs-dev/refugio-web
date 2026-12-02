@@ -139,7 +139,10 @@ function getTransferErrorMessage(error: unknown): string {
 }
 
 export default function TransferPage() {
-  useDocumentTitle("Transferir | Refugio");
+  useDocumentTitle(
+    "Transferir | Refugio",
+    "Enviá fondos simulados por alias a otras cuentas de Refugio de forma rápida y con confirmación previa.",
+  );
 
   const { firebaseUser } = useAuth();
 

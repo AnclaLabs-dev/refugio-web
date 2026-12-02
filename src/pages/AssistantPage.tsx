@@ -43,7 +43,10 @@ const INITIAL_MESSAGE: ChatMessage = {
 };
 
 export default function AssistantPage() {
-  useDocumentTitle("Asistente Refugio | Refugio");
+  useDocumentTitle(
+    "Asistente Refugio | Refugio",
+    "Consultá dudas sobre tus finanzas personales, cotizaciones y uso de Refugio con el asistente educativo con IA.",
+  );
 
   const { user } = useAuth();
   const storageKey = `refugio_chat_session_${user?.uid ?? "guest"}`;

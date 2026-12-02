@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { useAuth } from "../context/AuthContext";
@@ -6,7 +6,6 @@ import { AppLayout } from "../components/layout/AppLayout";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
 import { QuotesPanel } from "../components/dashboard/QuotesPanel";
-import { RateHistoryComparator } from "../components/dashboard/RateHistoryComparator";
 import {
   getWallet,
   createDeposit,
@@ -15,6 +14,51 @@ import {
   type DepositCurrency,
 } from "../services/wallet";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
+
+const RateHistoryComparator = lazy(() =>
+  import("../components/dashboard/RateHistoryComparator").then((module) => ({
+    default: module.RateHistoryComparator,
+  })),
+);
+
+function RateHistoryComparatorSkeleton() {
+  return (
+    <section
+      role="status"
+      aria-label="Cargando comparador histórico"
+      className="min-w-0 space-y-6 rounded-2xl border border-line bg-surface p-5 shadow-xs sm:p-6"
+    >
+      <span className="sr-only">Cargando comparador histórico…</span>
+      <div aria-hidden="true" className="space-y-6 animate-pulse">
+        <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
+          <div className="space-y-2">
+            <div className="h-6 w-64 max-w-full rounded bg-surface-soft" />
+            <div className="h-3.5 w-80 max-w-full rounded bg-surface-soft" />
+          </div>
+          <div className="h-9 w-48 rounded-xl bg-surface-soft" />
+        </div>
+
+        <div className="h-14 w-full rounded-xl bg-surface-soft/80" />
+        <div className="h-20 w-full rounded-xl bg-surface-soft/80" />
+
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          {[1, 2, 3, 4].map((item) => (
+            <div
+              key={item}
+              className="h-18 rounded-xl border border-line bg-page/60 p-3 space-y-2"
+            >
+              <div className="h-3 w-20 rounded bg-surface-soft" />
+              <div className="h-5 w-24 rounded bg-surface-soft" />
+            </div>
+          ))}
+        </div>
+
+        <div className="h-72 w-full rounded-xl bg-surface-soft/60" />
+        <div className="h-4 w-64 max-w-full rounded bg-surface-soft" />
+      </div>
+    </section>
+  );
+}
 
 type WalletState =
   | { status: "loading" }
@@ -55,7 +99,10 @@ function WalletIcon() {
 }
 
 export default function DashboardPage() {
-  useDocumentTitle("Mi Billetera | Refugio");
+  useDocumentTitle(
+    "Mi Billetera | Refugio",
+    "Consultá tus saldos en ARS, USD, USDT y BTC, cotizaciones de referencia en vivo y el comparador histórico de rendimientos en Refugio.",
+  );
 
   const { user, firebaseUser, logout } = useAuth();
   const navigate = useNavigate();
@@ -83,7 +130,9 @@ export default function DashboardPage() {
     const controller = new AbortController();
 
     async function loadWallet() {
-      setWalletState({ status: "loading" });
+      setWalletState((previous) =>
+        previous.status === "success" ? previous : { status: "loading" },
+      );
 
       try {
         const data = await getWallet(controller.signal);
@@ -246,13 +295,13 @@ export default function DashboardPage() {
         {/* Banner Hero */}
         <section
           aria-labelledby="wallet-summary-title"
-          className="relative overflow-hidden rounded-2xl bg-[#95877D] px-5 py-6 text-white shadow-sm sm:px-6"
+          className="relative overflow-hidden rounded-2xl bg-[#6E6259] px-5 py-6 text-white shadow-sm sm:px-6"
         >
           <svg
             viewBox="0 0 100 120"
             fill="none"
             aria-hidden="true"
-            className="pointer-events-none absolute right-3 -bottom-5 h-36 w-32 text-[#CFC3B8]/60 sm:right-6"
+            className="pointer-events-none absolute right-3 -bottom-5 h-36 w-32 text-[#CFC3B8]/40 sm:right-6"
           >
             <path
               d="M16 120V52a34 34 0 0 1 68 0v68"
@@ -262,8 +311,11 @@ export default function DashboardPage() {
           </svg>
 
           <div className="relative max-w-[80%] space-y-1">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/20 text-[11px] font-bold backdrop-blur-xs">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-300 animate-pulse" />
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-charcoal/30 text-[11px] font-bold backdrop-blur-xs">
+              <span
+                aria-hidden="true"
+                className="h-1.5 w-1.5 rounded-full bg-emerald-300 animate-pulse"
+              />
               Cuenta activa
             </span>
 
@@ -295,14 +347,24 @@ export default function DashboardPage() {
           </div>
 
           {walletState.status === "loading" && (
-            <div className="grid min-w-0 grid-cols-2 gap-3 md:grid-cols-4">
+            <div
+              role="status"
+              aria-label="Cargando balances"
+              className="grid min-w-0 grid-cols-2 gap-3 md:grid-cols-4"
+            >
+              <span className="sr-only">Cargando tus balances…</span>
               {[1, 2, 3, 4].map((i) => (
                 <div
                   key={i}
-                  className="animate-pulse rounded-xl border border-line bg-surface/60 p-4 space-y-3"
+                  aria-hidden="true"
+                  className="min-h-28 animate-pulse rounded-xl border border-line bg-surface p-4 space-y-2.5"
                 >
-                  <div className="h-4 w-12 bg-surface-soft rounded" />
-                  <div className="h-6 w-24 bg-surface-soft rounded" />
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="h-4 w-14 rounded bg-surface-soft" />
+                    <div className="h-3 w-10 rounded bg-surface-soft" />
+                  </div>
+                  <div className="h-6 w-24 rounded bg-surface-soft" />
+                  <div className="h-3 w-20 rounded bg-surface-soft" />
                 </div>
               ))}
             </div>
@@ -337,7 +399,7 @@ export default function DashboardPage() {
                     key={balance.currency_code}
                     role="group"
                     aria-label={balance.name}
-                    className="min-w-0 rounded-xl border border-line bg-surface p-4 shadow-2xs hover:border-brand/40 transition-colors"
+                    className="min-h-28 min-w-0 rounded-xl border border-line bg-surface p-4 shadow-2xs hover:border-brand/40 transition-colors"
                   >
                     <div className="mb-2 flex items-center justify-between gap-1.5">
                       <div className="flex items-center gap-1.5">
@@ -369,15 +431,32 @@ export default function DashboardPage() {
         <QuotesPanel />
 
         {/* Comparador Histórico con Gráficos Recharts */}
-        <RateHistoryComparator />
+        <Suspense fallback={<RateHistoryComparatorSkeleton />}>
+          <RateHistoryComparator />
+        </Suspense>
 
         {/* Modal para Recarga de Dinero */}
         {showReloadModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-charcoal/40 backdrop-blur-xs">
-            <div className="w-full max-w-md bg-surface rounded-2xl border border-line p-6 shadow-xl space-y-4">
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-charcoal/40 backdrop-blur-xs"
+            onClick={(event) => {
+              if (event.target === event.currentTarget && !reloading) {
+                setShowReloadModal(false);
+              }
+            }}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="reload-modal-title"
+              className="w-full max-w-md bg-surface rounded-2xl border border-line p-6 shadow-xl space-y-4"
+            >
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="text-lg font-bold text-ink">
+                  <h3
+                    id="reload-modal-title"
+                    className="text-lg font-bold text-ink"
+                  >
                     Recargar saldo
                   </h3>
                   <p className="text-xs text-muted">
@@ -386,8 +465,10 @@ export default function DashboardPage() {
                 </div>
                 <button
                   type="button"
+                  aria-label="Cerrar diálogo"
+                  disabled={reloading}
                   onClick={() => setShowReloadModal(false)}
-                  className="text-muted hover:text-ink text-sm font-bold p-1 cursor-pointer"
+                  className="rounded-lg text-muted hover:bg-surface-soft hover:text-ink text-sm font-bold p-1.5 cursor-pointer disabled:opacity-50"
                 >
                   ✕
                 </button>
@@ -419,10 +500,14 @@ export default function DashboardPage() {
                   )}
 
                   <div className="space-y-1.5">
-                    <label className="text-sm font-semibold text-ink">
+                    <label
+                      htmlFor="reload-currency"
+                      className="text-sm font-semibold text-ink"
+                    >
                       Moneda a recargar
                     </label>
                     <select
+                      id="reload-currency"
                       value={reloadCurrency}
                       onChange={(e) => {
                         const curr = e.target.value as DepositCurrency;

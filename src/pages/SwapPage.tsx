@@ -162,7 +162,10 @@ function removePending(storageKey: string) {
 }
 
 export default function SwapPage() {
-  useDocumentTitle("Intercambiar | Refugio");
+  useDocumentTitle(
+    "Intercambiar | Refugio",
+    "Intercambiá pares ARS/USD y USDT/BTC en tu billetera de simulación con cotizaciones de referencia actualizadas.",
+  );
 
   const { user } = useAuth();
 

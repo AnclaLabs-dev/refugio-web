@@ -173,7 +173,10 @@ function removePending(storageKey: string) {
 }
 
 export default function TradePage() {
-  useDocumentTitle("Comprar y Vender | Refugio");
+  useDocumentTitle(
+    "Comprar y Vender | Refugio",
+    "Simulá compras y ventas entre monedas fiat y criptomonedas con vista previa de tasas transparentes en Refugio.",
+  );
 
   const { user } = useAuth();
 

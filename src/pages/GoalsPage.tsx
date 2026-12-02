@@ -133,7 +133,10 @@ function getSaveError(error: unknown): string {
 }
 
 export default function GoalsPage() {
-  useDocumentTitle("Metas de ahorro | Refugio");
+  useDocumentTitle(
+    "Metas de ahorro | Refugio",
+    "Creá y seguí tu objetivo de ahorro en dólares con el resumen valuado de tus balances en ARS, USD, USDT y BTC.",
+  );
 
   const { user } = useAuth();
 
