@@ -705,7 +705,7 @@ export function RateHistoryComparator() {
         </div>
 
         <span className="text-[11px]">
-          Datos sincronizados con backend Refugio y proveedores oficiales.
+          Datos de referencia obtenidos de proveedores oficiales.
         </span>
       </div>
     </section>

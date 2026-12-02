@@ -147,11 +147,10 @@ export function QuotesPanel({ initialRates, autoRefresh = true }: QuotesPanelPro
             <span
               aria-hidden="true"
               className="flex size-2 rounded-full bg-emerald-500 animate-pulse"
-              title="Sincronizado con API"
             />
           </div>
           <p className="text-xs text-muted mt-0.5">
-            Precios en vivo tomados de DolarApi y CoinGecko con caché en base de datos
+            Cotizaciones de referencia tomadas de DolarApi y CoinGecko
           </p>
         </div>
 
@@ -162,7 +161,7 @@ export function QuotesPanel({ initialRates, autoRefresh = true }: QuotesPanelPro
             disabled={refreshing || loading}
             aria-label="Actualizar cotizaciones"
             className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-line bg-page px-3 py-1.5 text-xs font-semibold text-muted hover:text-ink hover:border-brand/40 transition-colors cursor-pointer disabled:opacity-50"
-            title="Refrescar cotizaciones desde el servidor"
+            title="Actualizar cotizaciones"
           >
             <span
               aria-hidden="true"

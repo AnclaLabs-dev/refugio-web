@@ -95,7 +95,9 @@ export default function ProfilePage() {
         }
       } catch {
         if (!controller.signal.aborted) {
-          setProfileError("No pudimos consultar los datos del servidor. Mostrando información de sesión.");
+          setProfileError(
+            "No pudimos cargar todos tus datos en este momento. Mostrando la información disponible.",
+          );
           setBackendUser(null);
           setAlias("");
           setAliasInput("");
@@ -157,7 +159,9 @@ export default function ProfilePage() {
 
     const cooldown = getCooldownRemaining(aliasUpdatedAt);
     if (cooldown.inCooldown) {
-      setAliasError(`Modificación bloqueada por cooldown. Disponible en ${cooldown.remainingHours}h ${cooldown.remainingMinutes}m.`);
+      setAliasError(
+        `Solo podés cambiar tu alias una vez cada 24 horas. Próximo cambio disponible en ${cooldown.remainingHours}h ${cooldown.remainingMinutes}m.`,
+      );
       return;
     }
 
@@ -271,7 +275,7 @@ export default function ProfilePage() {
               Mi Perfil
             </h1>
             <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted sm:text-base">
-              Datos personales y credenciales sincronizadas con el servidor.
+              Administrá tus datos personales, tu alias de billetera y tu sesión.
             </p>
           </div>
 
@@ -297,6 +301,7 @@ export default function ProfilePage() {
             <span>✓ {nameSuccess}</span>
             <button
               type="button"
+              aria-label="Cerrar notificación"
               onClick={() => setNameSuccess(null)}
               className="text-emerald-700 hover:text-emerald-900 font-bold ml-2"
             >
@@ -309,6 +314,7 @@ export default function ProfilePage() {
             <span>✓ {aliasSuccess}</span>
             <button
               type="button"
+              aria-label="Cerrar notificación"
               onClick={() => setAliasSuccess(null)}
               className="text-emerald-700 hover:text-emerald-900 font-bold ml-2"
             >
@@ -317,72 +323,50 @@ export default function ProfilePage() {
           </div>
         )}
 
-        {/* Tarjeta de Identidad y Foto de Perfil */}
+        {/* Tarjeta de Identidad */}
         <section
           aria-labelledby="profile-summary-title"
           className="relative overflow-hidden rounded-2xl border border-line bg-surface p-5 shadow-xs sm:p-6"
         >
-          <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6 text-center sm:text-left">
-            {/* Avatar generado automáticamente con iniciales */}
-            <div className="relative group shrink-0">
+          <div className="flex flex-col sm:flex-row items-center gap-5 text-center sm:text-left">
+            <div className="shrink-0">
               <UserAvatar
                 name={displayName}
                 email={email}
                 size="xl"
               />
-              <span
-                title="Generado automáticamente con tus iniciales"
-                className="absolute -bottom-1 -right-1 flex size-6 items-center justify-center rounded-full bg-surface border-2 border-line text-xs shadow-2xs"
-              >
-                ✨
-              </span>
             </div>
 
-            <div className="flex-1 space-y-2 min-w-0">
-              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
-                <h2
-                  id="profile-summary-title"
-                  className="text-xl sm:text-2xl font-black text-ink tracking-tight truncate max-w-full"
-                >
-                  {displayName}
-                </h2>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-700 border border-emerald-200">
-                  <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  {loadingProfile ? "Sincronizando…" : "Cuenta Sincronizada"}
-                </span>
-              </div>
+            <div className="flex-1 space-y-1 min-w-0">
+              <h2
+                id="profile-summary-title"
+                className="text-xl sm:text-2xl font-black text-ink tracking-tight truncate max-w-full"
+              >
+                {displayName}
+              </h2>
 
               <p className="text-sm font-medium text-muted truncate">
                 {email}
-              </p>
-
-              <p className="text-xs text-muted/80 max-w-lg leading-relaxed pt-1">
-                Foto de perfil generada a partir de tus iniciales y sincronizada con tu cuenta en el backend.
               </p>
             </div>
           </div>
         </section>
 
-        {/* Bloque de Información Personal (Conectado a PostgreSQL) */}
+        {/* Bloque de Información Personal */}
         <section
           aria-labelledby="personal-data-title"
           className="rounded-2xl border border-line bg-surface p-5 shadow-xs space-y-5 sm:p-6"
         >
-          <div className="flex items-center justify-between border-b border-line pb-4">
-            <div>
-              <h3
-                id="personal-data-title"
-                className="text-base font-bold text-ink"
-              >
-                Datos personales y de acceso
-              </h3>
-              <p className="text-xs text-muted mt-0.5">
-                Datos de usuario en tiempo real desde la base de datos (PostgreSQL)
-              </p>
-            </div>
-            <span className="rounded-lg bg-surface-soft px-2.5 py-1 text-[11px] font-semibold text-muted border border-line">
-              PostgreSQL · Railway
-            </span>
+          <div className="border-b border-line pb-4">
+            <h2
+              id="personal-data-title"
+              className="text-base font-bold text-ink"
+            >
+              Datos personales y de acceso
+            </h2>
+            <p className="text-xs text-muted mt-0.5">
+              Tu información básica y el alias para recibir transferencias.
+            </p>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -517,9 +501,9 @@ export default function ProfilePage() {
                             cooldown.inCooldown
                               ? `Podrás volver a cambiar tu alias en ${cooldown.remainingHours}h ${cooldown.remainingMinutes}m`
                               : loadingProfile
-                                ? "Sincronizando perfil…"
+                                ? "Cargando tu perfil…"
                                 : !backendUser
-                                  ? "No disponible sin conexión al servidor"
+                                  ? "Temporalmente no disponible"
                                   : "Editar alias"
                           }
                           className={
@@ -588,7 +572,7 @@ export default function ProfilePage() {
                       <span className="font-mono text-base font-extrabold text-brand tracking-wide">
                         {loadingProfile
                           ? "Cargando alias…"
-                          : alias || "No disponible sin conexión al servidor"}
+                          : alias || "Temporalmente no disponible"}
                       </span>
                       <p className="text-xs text-muted">
                         Compartí este alias para recibir transferencias de otras cuentas de Refugio.
@@ -611,7 +595,7 @@ export default function ProfilePage() {
                 Modalidad de la cuenta
               </span>
               <p className="text-sm font-bold text-brand">
-                Simulador Financiero 100% de Práctica · Fondos ficticios
+                Cuenta de práctica · Fondos ficticios (sin dinero real)
               </p>
             </div>
           </div>
@@ -642,11 +626,26 @@ export default function ProfilePage() {
 
         {/* Modal de confirmación para cambio de alias */}
         {showAliasConfirmModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-charcoal/40 backdrop-blur-xs">
-            <div className="w-full max-w-md bg-surface rounded-2xl border border-line p-6 shadow-xl space-y-4">
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-charcoal/40 backdrop-blur-xs"
+            onClick={(event) => {
+              if (event.target === event.currentTarget && !savingAlias) {
+                setShowAliasConfirmModal(false);
+              }
+            }}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="alias-confirm-modal-title"
+              className="w-full max-w-md bg-surface rounded-2xl border border-line p-6 shadow-xl space-y-4"
+            >
               <div className="flex items-center gap-3 text-amber-600">
-                <span className="text-2xl">⚠️</span>
-                <h3 className="text-base sm:text-lg font-bold text-ink">
+                <span aria-hidden="true" className="text-2xl">⚠️</span>
+                <h3
+                  id="alias-confirm-modal-title"
+                  className="text-base sm:text-lg font-bold text-ink"
+                >
                   ¿Confirmar nuevo alias de billetera?
                 </h3>
               </div>
