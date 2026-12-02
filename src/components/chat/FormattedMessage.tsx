@@ -5,51 +5,78 @@ interface FormattedMessageProps {
 }
 
 /**
- * Renderiza texto estructurado (párrafos, negritas y listas) de forma segura y liviana.
+ * Renderiza párrafos, saltos de línea, negritas y listas.
+ * El contenido se muestra como texto, sin insertar HTML.
  */
-export const FormattedMessage: React.FC<FormattedMessageProps> = ({ content }) => {
-  const paragraphs = content.split(/\n\s*\n/);
+export const FormattedMessage: React.FC<
+  FormattedMessageProps
+> = ({ content }) => {
+  const normalizedContent = content.replace(/\r\n?/g, "\n");
+
+  const paragraphs = normalizedContent
+    .split(/\n[ \t]*\n/)
+    .filter((paragraph) => paragraph.trim().length > 0);
 
   return (
     <div className="space-y-2.5">
-      {paragraphs.map((paragraph, pIdx) => {
-        const lines = paragraph.split("\n").map((l) => l.trim()).filter(Boolean);
+      {paragraphs.map((paragraph, paragraphIndex) => {
+        const lines = paragraph
+          .split("\n")
+          .map((line) => line.trim())
+          .filter(Boolean);
 
-        // Verifica si el bloque es una lista con viñetas
-        const isBulletList = lines.length > 0 && lines.every((line) => /^[-*•]\s+/.test(line));
+        const isBulletList =
+          lines.length > 0 &&
+          lines.every((line) => /^[-*•]\s+/.test(line));
+
         if (isBulletList) {
           return (
-            <ul key={pIdx} className="list-disc pl-4 space-y-1">
-              {lines.map((line, lIdx) => {
+            <ul
+              key={paragraphIndex}
+              className="list-disc space-y-1 pl-4"
+            >
+              {lines.map((line, lineIndex) => {
                 const itemText = line.replace(/^[-*•]\s+/, "");
-                return <li key={lIdx}>{renderInline(itemText)}</li>;
+
+                return (
+                  <li key={lineIndex}>
+                    {renderInline(itemText)}
+                  </li>
+                );
               })}
             </ul>
           );
         }
 
-        // Verifica si el bloque es una lista numerada
-        const isNumberedList = lines.length > 0 && lines.every((line) => /^\d+\.\s+/.test(line));
+        const isNumberedList =
+          lines.length > 0 &&
+          lines.every((line) => /^\d+\.\s+/.test(line));
+
         if (isNumberedList) {
           return (
-            <ol key={pIdx} className="list-decimal pl-4 space-y-1">
-              {lines.map((line, lIdx) => {
+            <ol
+              key={paragraphIndex}
+              className="list-decimal space-y-1 pl-4"
+            >
+              {lines.map((line, lineIndex) => {
                 const itemText = line.replace(/^\d+\.\s+/, "");
-                return <li key={lIdx}>{renderInline(itemText)}</li>;
+
+                return (
+                  <li key={lineIndex}>
+                    {renderInline(itemText)}
+                  </li>
+                );
               })}
             </ol>
           );
         }
 
-        // Párrafo normal con posibles saltos de línea suaves
         return (
-          <p key={pIdx} className="leading-relaxed">
-            {lines.map((line, lIdx) => (
-              <React.Fragment key={lIdx}>
-                {renderInline(line)}
-                {lIdx < lines.length - 1 && <br />}
-              </React.Fragment>
-            ))}
+          <p
+            key={paragraphIndex}
+            className="leading-relaxed whitespace-pre-line"
+          >
+            {renderInline(lines.join("\n"))}
           </p>
         );
       })}
@@ -58,31 +85,35 @@ export const FormattedMessage: React.FC<FormattedMessageProps> = ({ content }) =
 };
 
 /**
- * Parsea formato en línea: **negrita** y `código`.
+ * Interpreta **negrita** y `código` dentro del texto.
  */
 function renderInline(text: string): React.ReactNode[] {
-  // Regex para capturar **negrita** o `codigo`
-  const tokenRegex = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+  const tokenRegex = /(\*\*[^*\n]+\*\*|`[^`\n]+`)/g;
   const parts = text.split(tokenRegex);
 
   return parts.map((part, index) => {
     if (part.startsWith("**") && part.endsWith("**")) {
       return (
-        <strong key={index} className="font-semibold text-ink">
+        <strong
+          key={index}
+          className="font-semibold text-ink"
+        >
           {part.slice(2, -2)}
         </strong>
       );
     }
+
     if (part.startsWith("`") && part.endsWith("`")) {
       return (
         <code
           key={index}
-          className="rounded bg-surface/70 px-1 py-0.5 font-mono text-[0.85em] text-ink border border-line/40"
+          className="rounded border border-line/40 bg-surface/70 px-1 py-0.5 font-mono text-[0.85em] text-ink"
         >
           {part.slice(1, -1)}
         </code>
       );
     }
+
     return part;
   });
 }
