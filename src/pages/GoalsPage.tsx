@@ -22,7 +22,7 @@ import {
   type WalletSummary,
 } from "../services/summary";
 
-const goalCurrencies = ["USD", "USDT", "BTC"] as const;
+const goalCurrencies = ["ARS", "USD", "USDT", "BTC"] as const;
 const MAX_TARGET_CENTS = 10_000_000_000n;
 
 interface GoalErrors {
@@ -34,7 +34,7 @@ function toCents(value: string): bigint {
   const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(value);
 
   if (!match) {
-    throw new Error("El importe en USD no tiene un formato válido.");
+    throw new Error("El importe no tiene un formato válido.");
   }
 
   const [, integer, fraction = ""] = match;
@@ -91,7 +91,7 @@ function getLoadError(
 
     if (error.status === 404) {
       return resource === "goals"
-        ? "No pudimos consultar tus metas. Verificá que tu cuenta esté sincronizada y que la API tenga disponible /goals."
+        ? "No pudimos consultar tus metas. Verificá que tu cuenta esté sincronizada."
         : "No pudimos encontrar tu billetera. Volvé al inicio y verificá tu cuenta.";
     }
 
@@ -133,7 +133,10 @@ function getSaveError(error: unknown): string {
 }
 
 export default function GoalsPage() {
-  useDocumentTitle("Metas de ahorro | Refugio");
+  useDocumentTitle(
+    "Metas de ahorro | Refugio",
+    "Creá y seguí tu objetivo de ahorro en dólares con el resumen valuado de tus balances en ARS, USD, USDT y BTC.",
+  );
 
   const { user } = useAuth();
 
@@ -229,6 +232,8 @@ function GoalsContent({ userId }: { userId: string | null }) {
       try {
         const response = await getWalletSummary(controller.signal);
 
+        toCents(response.summary.total_usd);
+
         for (const currency of goalCurrencies) {
           const item = response.summary.composition.find(
             (entry) => entry.currency === currency,
@@ -303,38 +308,46 @@ function GoalsContent({ userId }: { userId: string | null }) {
 
     return {
       items,
-      total: items.reduce((total, item) => total + item.value, 0n),
+      total: toCents(summary.total_usd),
     };
   }, [summary]);
 
   const progress = useMemo(() => {
-    if (!goal || !savings) return null;
+    if (!goal?.progress) return null;
 
-    const targetCents = toCents(goal.target_usd);
+    try {
+      const serverProgress = goal.progress;
 
-    if (targetCents <= 0n) return null;
+      const percentageHundredths = toCents(
+        serverProgress.percent,
+      );
 
-    const reached = savings.total >= targetCents;
-    const percentageHundredths =
-      (savings.total * 10_000n) / targetCents;
-
-    return {
-      reached,
-      remaining: reached ? 0n : targetCents - savings.total,
-      percentage: formatDecimal(
-        centsToDecimal(percentageHundredths),
-      ),
-      barValue:
-        Number(
-          percentageHundredths > 10_000n
-            ? 10_000n
-            : percentageHundredths,
-        ) / 100,
-    };
-  }, [goal, savings]);
+      return {
+        current: toCents(serverProgress.current_usd),
+        remaining: toCents(serverProgress.remaining_usd),
+        reached: serverProgress.achieved,
+        percentage: formatDecimal(serverProgress.percent),
+        valuedAt: serverProgress.valued_at,
+        stale: serverProgress.stale,
+        barValue:
+          Number(
+            percentageHundredths > 10_000n
+              ? 10_000n
+              : percentageHundredths,
+          ) / 100,
+      };
+    } catch {
+      // No mostramos progreso si el servidor entrega un formato inválido.
+      return null;
+    }
+  }, [goal]);
 
   const hasValuation = Boolean(
     savings && summary && !summaryError,
+  );
+
+  const hasProgress = Boolean(
+    progress && !goalsError,
   );
 
   const showForm =
@@ -462,7 +475,6 @@ function GoalsContent({ userId }: { userId: string | null }) {
 
       setSaveError(getSaveError(error));
 
-      // Ante una respuesta incierta se consulta antes de repetir el POST.
       const definiteRejection =
         error instanceof ApiError &&
         [400, 404, 409, 422].includes(error.status);
@@ -482,19 +494,19 @@ function GoalsContent({ userId }: { userId: string | null }) {
 
   return (
     <AppLayout>
-      <div className="mx-auto min-w-0 max-w-5xl">
-        <header className="mb-8">
+      <div className="mx-auto min-w-0 max-w-5xl space-y-6">
+        <header>
           <h1 className="text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
             Metas de ahorro
           </h1>
 
-          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted sm:text-base">
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted sm:text-base">
             Definí un objetivo en USD y seguí tu progreso con el
-            equivalente en dólares de tus saldos USD, USDT y BTC.
+            equivalente en dólares de tus saldos ARS, USD, USDT y BTC.
           </p>
         </header>
 
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xl font-bold">
             Tu ahorro de referencia
           </h2>
@@ -559,24 +571,23 @@ function GoalsContent({ userId }: { userId: string | null }) {
         {hasValuation && savings && summary && (
           <section
             aria-labelledby="goals-composition-title"
-            className="mb-6"
           >
             <h3 id="goals-composition-title" className="sr-only">
-              Composición del ahorro considerado para la meta
+              Composición de tus saldos valuados en USD
             </h3>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
               {savings.items.map((item) => (
                 <div
                   key={item.currency}
-                  className="min-w-0 rounded-2xl border border-line bg-surface p-4"
+                  className="min-w-0 rounded-xl border border-line bg-surface p-4 shadow-2xs"
                 >
                   <p className="text-sm font-bold text-brand">
                     {item.currency}
                   </p>
 
                   <p className="mt-2 wrap-anywhere text-sm font-semibold tabular-nums">
-                    {item.amount.replace(".", ",")} {item.currency}
+                    {formatDecimal(item.amount)} {item.currency}
                   </p>
 
                   <p className="mt-2 text-xs text-muted">
@@ -593,8 +604,9 @@ function GoalsContent({ userId }: { userId: string | null }) {
             <div className="mt-3 flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-line bg-surface-soft p-4">
               <div>
                 <p className="text-xs text-muted">
-                  Total considerado para la meta
+                  Total de saldos valuados en USD
                 </p>
+
                 <p className="mt-1 wrap-anywhere text-2xl font-extrabold tabular-nums">
                   {formatUsd(savings.total)}
                 </p>
@@ -602,13 +614,14 @@ function GoalsContent({ userId }: { userId: string | null }) {
 
               <div className="text-xs leading-relaxed text-muted">
                 <p>
-                  Valuación:{" "}
+                  Valuación de saldos:{" "}
                   <time dateTime={summary.valued_at}>
                     {formatDate(summary.valued_at)}
                   </time>
                 </p>
+
                 <p className="mt-1">
-                  El saldo ARS no se incluye.
+                  Incluye pesos convertidos a su equivalente en USD.
                 </p>
               </div>
             </div>
@@ -618,8 +631,9 @@ function GoalsContent({ userId }: { userId: string | null }) {
                 role="status"
                 className="mt-4 rounded-xl bg-warning-surface p-3 text-sm text-warning"
               >
-                Las cotizaciones utilizadas están desactualizadas.
-                El progreso puede cambiar al actualizarse.
+                La composición de saldos utiliza cotizaciones
+                desactualizadas. Sus valores pueden cambiar al
+                actualizarse.
               </p>
             )}
           </section>
@@ -654,10 +668,10 @@ function GoalsContent({ userId }: { userId: string | null }) {
           </p>
         )}
 
-        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
           <section
             aria-labelledby="active-goal-title"
-            className="min-w-0 rounded-3xl border border-line bg-surface p-5 sm:p-6"
+            className="min-w-0 rounded-2xl border border-line bg-surface p-5 shadow-xs sm:p-6"
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 id="active-goal-title" className="text-xl font-bold">
@@ -707,12 +721,13 @@ function GoalsContent({ userId }: { userId: string | null }) {
                   </p>
                 </div>
 
-                {hasValuation && savings && progress ? (
+                {hasProgress && progress ? (
                   <>
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
                       <p className="wrap-anywhere text-sm font-semibold">
-                        {formatUsd(savings.total)}
+                        {formatUsd(progress.current)}
                       </p>
+
                       <p className="wrap-anywhere text-sm font-bold text-brand tabular-nums">
                         {progress.percentage} %
                       </p>
@@ -738,18 +753,37 @@ function GoalsContent({ userId }: { userId: string | null }) {
                         ? "Tu ahorro de referencia alcanza o supera este objetivo."
                         : `Faltan ${formatUsd(progress.remaining)} para alcanzar el objetivo.`}
                     </p>
+
+                    <p className="text-xs leading-relaxed text-muted">
+                      Progreso valuado:{" "}
+                      <time dateTime={progress.valuedAt}>
+                        {formatDate(progress.valuedAt)}
+                      </time>
+                    </p>
+
+                    {progress.stale && (
+                      <p
+                        role="status"
+                        className="rounded-xl bg-warning-surface p-3 text-sm text-warning"
+                      >
+                        El progreso de la meta utiliza cotizaciones
+                        desactualizadas. Actualizá los datos para
+                        consultar una referencia más reciente.
+                      </p>
+                    )}
                   </>
                 ) : (
                   <p className="text-sm text-muted">
-                    El progreso se mostrará cuando podamos consultar
-                    la valuación de tus saldos.
+                    El progreso no está disponible. Actualizá los
+                    datos para volver a consultarlo. Tu meta sigue
+                    guardada.
                   </p>
                 )}
 
                 <p className="border-t border-line pt-4 text-xs leading-relaxed text-muted">
-                  Crear una meta no aparta ni mueve fondos. El progreso
-                  puede subir o bajar por cambios en tus saldos y en
-                  las cotizaciones.
+                  Crear una meta no aparta ni mueve fondos. El
+                  progreso puede subir o bajar por cambios en tus
+                  saldos y en las cotizaciones.
                 </p>
               </div>
             )}
@@ -763,7 +797,7 @@ function GoalsContent({ userId }: { userId: string | null }) {
               }}
               noValidate
               aria-busy={saving}
-              className="min-w-0 rounded-3xl border border-line bg-surface p-5 sm:p-6"
+              className="min-w-0 rounded-2xl border border-line bg-surface p-5 shadow-xs sm:p-6"
             >
               <h2 className="text-xl font-bold">
                 {goal ? "Editar objetivo" : "Crear objetivo"}
@@ -908,16 +942,28 @@ function GoalsContent({ userId }: { userId: string | null }) {
               )}
             </form>
           ) : (
-            <section className="rounded-3xl border border-line bg-surface p-5 sm:p-6">
+            <section className="rounded-2xl border border-line bg-surface p-5 shadow-xs sm:p-6">
               <h2 className="text-xl font-bold">
                 ¿Cómo se calcula el progreso?
               </h2>
 
               <p className="mt-4 text-sm leading-relaxed text-muted">
-                Sumamos el equivalente en USD de tus saldos USD,
-                USDT y BTC según su valuación de mercado.
-                El saldo ARS no se incluye y USDT se valúa con su
-                cotización disponible.
+                El progreso se obtiene de la valuación total que
+                informa el servidor. Incluye tus saldos ARS, USD,
+                USDT y BTC expresados en dólares.
+              </p>
+
+              <p className="mt-4 text-sm leading-relaxed text-muted">
+                Los pesos se convierten a su equivalente en USD con
+                las cotizaciones utilizadas por el servicio. USDT y
+                BTC también se valúan a precio de mercado.
+              </p>
+
+              <p className="mt-4 text-xs leading-relaxed text-muted">
+                La composición de saldos y el progreso se consultan
+                por separado. Sus horarios de valuación pueden
+                diferir y producir pequeñas diferencias entre los
+                importes mostrados.
               </p>
 
               <p className="mt-4 text-xs leading-relaxed text-muted">

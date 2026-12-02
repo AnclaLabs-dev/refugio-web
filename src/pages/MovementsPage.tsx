@@ -294,7 +294,7 @@ function TransactionModal({
             <div
               className={`flex size-11 items-center justify-center rounded-xl text-lg font-bold shadow-2xs ${
                 meta.icon === "in"
-                  ? "bg-emerald-50 text-emerald-600"
+                  ? "bg-emerald-50 text-emerald-700"
                   : meta.icon === "out"
                     ? "bg-rose-50 text-rose-600"
                     : "bg-brand-soft text-brand"
@@ -339,7 +339,7 @@ function TransactionModal({
 
           <p
             className={`mt-1 text-2xl font-black tabular-nums ${
-              meta.isPositive ? "text-emerald-600" : "text-ink"
+              meta.isPositive ? "text-emerald-700" : "text-ink"
             }`}
           >
             {meta.mainAmount}
@@ -588,7 +588,10 @@ const DEMO_TRANSACTIONS: HistoryTransaction[] = [
 ];
 
 export default function MovementsPage() {
-  useDocumentTitle("Historial de Movimientos | Refugio");
+  useDocumentTitle(
+    "Historial de Movimientos | Refugio",
+    "Revisá el historial completo de tus compras, ventas, intercambios, depósitos y transferencias en Refugio.",
+  );
 
   const [transactions, setTransactions] = useState<
     HistoryTransaction[]
@@ -767,14 +770,14 @@ export default function MovementsPage() {
 
   return (
     <AppLayout>
-      <div className="relative mx-auto min-w-0 max-w-5xl space-y-6">
-        <header className="flex flex-wrap items-start justify-between gap-4">
+      <div className="mx-auto min-w-0 max-w-5xl space-y-6">
+        <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
           <div className="min-w-0">
             <h1 className="text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
               Historial de Movimientos
             </h1>
 
-            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted sm:text-base">
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted sm:text-base">
               Registro detallado con tipo, montos, tasa de cambio,
               fuente, antigüedad y comprobantes por email.
             </p>
@@ -785,7 +788,7 @@ export default function MovementsPage() {
             variant="secondary"
             onClick={handleRefresh}
             disabled={loading || refreshing}
-            className="flex shrink-0 items-center gap-1.5 rounded-xl px-3.5! py-2! text-xs font-semibold"
+            className="flex shrink-0 items-center gap-1.5 self-start rounded-xl px-3.5! py-2! text-xs font-semibold"
           >
             <svg
               viewBox="0 0 24 24"
@@ -1003,7 +1006,7 @@ export default function MovementsPage() {
                     <div
                       className={`flex size-10 shrink-0 items-center justify-center rounded-xl text-base font-bold shadow-2xs transition-transform group-hover:scale-105 ${
                         meta.icon === "in"
-                          ? "bg-emerald-50 text-emerald-600"
+                          ? "bg-emerald-50 text-emerald-700"
                           : meta.icon === "out"
                             ? "bg-rose-50 text-rose-600"
                             : "bg-brand-soft text-brand"
@@ -1066,7 +1069,7 @@ export default function MovementsPage() {
                       <p
                         className={`text-sm font-bold tabular-nums ${
                           meta.isPositive
-                            ? "text-emerald-600"
+                            ? "text-emerald-700"
                             : "text-ink"
                         }`}
                       >

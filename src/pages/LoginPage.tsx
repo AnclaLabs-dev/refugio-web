@@ -13,7 +13,10 @@ import { useDocumentTitle } from "../hooks/useDocumentTitle";
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function LoginPage() {
-  useDocumentTitle("Iniciá sesión | Refugio");
+  useDocumentTitle(
+    "Iniciá sesión | Refugio",
+    "Ingresá a tu billetera multimoneda Refugio para consultar tus saldos, cotizaciones y metas de ahorro.",
+  );
 
   const location = useLocation();
   const locationState = location.state as {
@@ -176,9 +179,9 @@ export default function LoginPage() {
     <AuthLayout>
       <div className="w-full">
         {/* Título de bienvenida */}
-        <h2 className="text-2xl sm:text-[1.75rem] font-bold text-ink tracking-tight mb-2">
+        <h1 className="text-2xl sm:text-[1.75rem] font-bold text-ink tracking-tight mb-2">
           Te damos la bienvenida
-        </h2>
+        </h1>
         <p className="text-sm text-muted mb-6">
           Ingresá a tu cuenta para gestionar tu billetera
         </p>
@@ -332,11 +335,22 @@ export default function LoginPage() {
         {/* Modal de Recuperación de Contraseña */}
         {showForgotModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-charcoal/40 backdrop-blur-xs">
-            <div className="w-full max-w-md bg-surface rounded-2xl border border-line p-6 shadow-xl space-y-4">
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="forgot-modal-title"
+              className="w-full max-w-md bg-surface rounded-2xl border border-line p-6 shadow-xl space-y-4"
+            >
               <div className="flex items-center justify-between">
-                <h3 className="text-lg font-bold text-ink">Recuperar contraseña</h3>
+                <h2
+                  id="forgot-modal-title"
+                  className="text-lg font-bold text-ink"
+                >
+                  Recuperar contraseña
+                </h2>
                 <button
                   type="button"
+                  aria-label="Cerrar diálogo"
                   onClick={() => setShowForgotModal(false)}
                   className="text-muted hover:text-ink text-sm font-bold p-1"
                 >
@@ -406,14 +420,25 @@ export default function LoginPage() {
         {/* Modal para Vincular Cuenta de Google con Cuenta Existente por Contraseña */}
         {showLinkModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-charcoal/40 backdrop-blur-xs">
-            <div className="w-full max-w-md bg-surface rounded-2xl border border-line p-6 shadow-xl space-y-4">
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="link-modal-title"
+              className="w-full max-w-md bg-surface rounded-2xl border border-line p-6 shadow-xl space-y-4"
+            >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <span className="text-xl">🔗</span>
-                  <h3 className="text-lg font-bold text-ink">Vincular con tu cuenta</h3>
+                  <span aria-hidden="true" className="text-xl">🔗</span>
+                  <h2
+                    id="link-modal-title"
+                    className="text-lg font-bold text-ink"
+                  >
+                    Vincular con tu cuenta
+                  </h2>
                 </div>
                 <button
                   type="button"
+                  aria-label="Cerrar diálogo"
                   onClick={() => {
                     setShowLinkModal(false);
                     clearPendingGoogleLinking();

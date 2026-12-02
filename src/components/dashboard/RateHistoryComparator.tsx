@@ -214,14 +214,14 @@ function CustomTooltip({ active, payload, quote }: CustomTooltipProps) {
         {data.date}
       </p>
 
-      <div className="flex items-center justify-between gap-3 text-emerald-600">
+      <div className="flex items-center justify-between gap-3 text-emerald-700">
         <span className="font-semibold">Venta Refugio:</span>
         <span className="font-bold tabular-nums">
           {formatCurrency(data.sell, quote)}
         </span>
       </div>
 
-      <div className="flex items-center justify-between gap-3 text-sky-600">
+      <div className="flex items-center justify-between gap-3 text-sky-700">
         <span className="font-semibold">Compra Refugio:</span>
         <span className="font-bold tabular-nums">
           {formatCurrency(data.buy, quote)}
@@ -422,9 +422,10 @@ export function RateHistoryComparator() {
             <button
               key={days}
               type="button"
+              aria-pressed={period === days}
               onClick={() => setPeriod(days)}
               className={[
-                "cursor-pointer rounded-lg px-3 py-1.5 text-xs transition-all",
+                "min-h-10 cursor-pointer rounded-lg px-3 py-1.5 text-xs transition-all",
                 period === days
                   ? "bg-brand font-extrabold text-white shadow-xs"
                   : "border border-line bg-surface font-semibold text-ink hover:bg-surface-soft",
@@ -527,7 +528,7 @@ export function RateHistoryComparator() {
           <p
             className={[
               "mt-0.5 flex items-center gap-1 text-base font-black tabular-nums sm:text-lg",
-              stats.isPositive ? "text-emerald-600" : "text-rose-600",
+              stats.isPositive ? "text-emerald-700" : "text-rose-700",
             ].join(" ")}
           >
             <span>{stats.isPositive ? "↑" : "↓"}</span>
@@ -559,7 +560,11 @@ export function RateHistoryComparator() {
       {/* Gráfico de Cotización Pura */}
       <div className="h-72 w-full pt-2">
         {loading ? (
-          <div className="flex h-full w-full animate-pulse flex-col items-center justify-center gap-2 rounded-xl bg-surface-soft/40">
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex h-full w-full animate-pulse flex-col items-center justify-center gap-2 rounded-xl bg-surface-soft/40"
+          >
             <span className="text-xs font-semibold text-muted">
               Cargando gráfico histórico…
             </span>
@@ -629,8 +634,7 @@ export function RateHistoryComparator() {
                 axisLine={false}
                 tick={{
                   fontSize: 11,
-                  fill: "currentColor",
-                  opacity: 0.6,
+                  fill: "var(--muted)",
                 }}
                 minTickGap={25}
               />
@@ -642,8 +646,7 @@ export function RateHistoryComparator() {
                 width={58}
                 tick={{
                   fontSize: 11,
-                  fill: "currentColor",
-                  opacity: 0.6,
+                  fill: "var(--muted)",
                 }}
                 tickFormatter={(value: number) =>
                   formatYAxisTick(value, currentPair.quote)
@@ -702,7 +705,7 @@ export function RateHistoryComparator() {
         </div>
 
         <span className="text-[11px]">
-          Datos sincronizados con backend Refugio y proveedores oficiales.
+          Datos de referencia obtenidos de proveedores oficiales.
         </span>
       </div>
     </section>

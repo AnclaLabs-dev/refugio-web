@@ -71,7 +71,13 @@ El comparador contiene un mecanismo de respaldo con datos sintéticos cuando no 
 
 - Compra y venta entre monedas fiat y criptomonedas.
 - Selección ordenada como “Entregás” y “Recibís”.
-- Validación de monto positivo, decimales y saldo disponible.
+- Validación del monto en tiempo real y al enviar el formulario.
+- Comprobación de formato, monto positivo, decimales y saldo disponible.
+- Botón de vista previa deshabilitado mientras el importe sea inválido o no se haya consultado el saldo.
+- Campo vacío sin mensajes de error al entrar.
+- Aceptación de coma o punto decimal, sin separadores de miles.
+- Tratamiento de un separador decimal incompleto: permite continuar escribiendo y muestra el error al salir del campo si no se completa.
+- Eliminación del error al corregir el importe.
 - Vista previa con importe estimado, tasa, spread, fuente y fecha.
 - Formulario que se contrae al obtener una cotización.
 - Vista previa ampliada para revisar y confirmar.
@@ -89,7 +95,11 @@ Pares disponibles:
 - USDT → BTC.
 - BTC → USDT.
 
-Incluye inversión del par, validación del importe, vista previa, confirmación y actualización de saldos.
+Incluye inversión del par, validación del importe en tiempo real, vista previa, confirmación y actualización de saldos.
+
+Al cambiar o invertir las monedas, se limpian el monto, sus errores y la vista previa.
+
+Utiliza la misma función de validación que Comprar/Vender, con comprobaciones de formato, monto positivo, decimales y saldo disponible. La validación también se ejecuta al enviar el formulario.
 
 Comparte con Comprar/Vender el mecanismo de recuperación de solicitudes pendientes en la misma pestaña y cuenta.
 
@@ -110,17 +120,26 @@ La implementación incluye registros de ejemplo como respaldo cuando no obtiene 
 - Creación y edición mediante el backend.
 - Persistencia del nombre y del objetivo después de recargar.
 - Objetivo expresado en USD.
-- Progreso calculado con el equivalente en USD de los saldos USD, USDT y BTC.
-- Exclusión de ARS del cálculo mostrado en esta pantalla.
-- Valuación de USDT según su cotización, sin asumir paridad fija.
-- Porcentaje alcanzado e importe restante.
+- Inclusión de ARS, USD, USDT y BTC en la valuación del ahorro.
+- Tarjeta por moneda con el saldo original y su equivalente en USD.
+- Pesos convertidos a USD según las cotizaciones utilizadas por el backend.
+- Valuación de las criptomonedas a precio de mercado, sin asumir paridad fija de USDT.
+- Progreso obtenido directamente de `/goals`.
+- Importe acumulado, porcentaje alcanzado e importe restante informados por el servidor.
+- Barra limitada visualmente al 100 %, conservando el porcentaje real cuando supera el objetivo.
+- Tratamiento del progreso no disponible sin eliminar la meta.
+- Avisos de cotizaciones desactualizadas.
 - Actualización al abrir la pantalla, volver a la pestaña y periódicamente mientras permanece visible.
 - Validaciones y manejo de conflictos.
 - Consulta al servidor después de un resultado de guardado incierto.
 
 Crear una meta no reserva ni mueve fondos.
 
-**Diferencia de cálculo:** `/goals` devuelve un progreso basado en el patrimonio total, incluido ARS. El frontend conserva el criterio de USD + USDT + BTC y utiliza la composición de `/wallet/summary` para calcular su progreso.
+**Composición y progreso:** `/wallet/summary` proporciona la composición y el total de los saldos valuados en USD. `/goals` proporciona el progreso de la meta sobre el patrimonio total, incluido ARS. El frontend utiliza ese progreso sin recalcularlo.
+
+Las consultas se realizan por separado y pueden tener distintos horarios de valuación. La pantalla muestra esas fechas; pueden existir diferencias entre el total del resumen y el importe considerado para el progreso.
+
+Un error al consultar la composición de saldos no elimina la meta ni impide mostrar un progreso válido recibido desde `/goals`.
 
 ### Asistente Refugio
 
@@ -273,13 +292,17 @@ npm run test:watch
 
 ### Casos verificados
 
-La ejecución inicial de esta suite completó **25 tests en tres archivos**.
+La suite actual completó **60 tests en tres archivos**.
 
 | Pantalla | Tests | Casos principales |
 | --- | ---: | --- |
-| Comprar/Vender | 8 | Vista previa, sentido de venta, saldo insuficiente, edición, referencia desactualizada, confirmación, HTTP 409 y recuperación con la misma clave |
-| Intercambiar | 8 | Cuatro sentidos de conversión, inversión de monedas, saldo insuficiente, confirmación y error de billetera |
-| Metas de ahorro | 9 | Estado vacío, validaciones, creación, recuperación al montar nuevamente, edición, cálculo sin ARS, límite visual de la barra y errores |
+| Comprar/Vender | 21 | Validación en tiempo real, campo vacío, formato, saldo exacto y exceso, corrección del importe, coma decimal, precisión de BTC, cambio de moneda, validación al enviar, vista previa, edición, confirmación, HTTP 409 y recuperación con la misma clave |
+| Intercambiar | 26 | Cuatro sentidos de conversión, validación en tiempo real, inversión de monedas, límites de saldo en las cuatro monedas, coma decimal, validación al enviar, edición, cotización desactualizada, confirmación, errores y recuperación con la misma clave |
+| Metas de ahorro | 13 | Estado vacío, validaciones, creación, recuperación al montar nuevamente, edición, ARS y equivalente en USD, progreso del servidor, distintas fechas de valuación, límite visual de la barra, progreso no disponible, cotizaciones desactualizadas y errores |
+
+Las pruebas de operaciones comprueban que los importes inválidos no generen consultas de cotización ni confirmaciones.
+
+Los tests de Metas también comprueban que un error en `/wallet/summary` no oculte un progreso válido de `/goals`, y que un conflicto 409 no se anuncie como una creación exitosa.
 
 ### Aislamiento y alcance
 
@@ -328,8 +351,8 @@ Authorization: Bearer <firebaseIdToken>
 | POST | `/exchange/quote` | Consultar una conversión estimada |
 | POST | `/exchange` | Confirmar una conversión |
 | GET | `/wallet/transactions` | Consultar movimientos |
-| GET | `/wallet/summary` | Consultar la valuación de los saldos |
-| GET | `/goals` | Consultar meta activa e historial |
+| GET | `/wallet/summary` | Consultar la composición y la valuación total de los saldos |
+| GET | `/goals` | Consultar meta activa, progreso e historial |
 | POST | `/goals` | Crear una meta |
 | PATCH | `/goals/:id` | Editar una meta |
 | POST | `/chat` | Consultar al asistente |
@@ -351,11 +374,38 @@ Si cambia el puerto o se utiliza una URL de preview, debe verificarse su autoriz
 
 Vite también configura un proxy local para `/api-proxy`, que elimina ese prefijo y reenvía la solicitud al backend. Solo interviene cuando el cliente utiliza esa ruta; no afecta las solicitudes directas a la URL de Railway.
 
+### Validación de importes
+
+Comprar/Vender e Intercambiar utilizan la función compartida:
+
+```text
+src/utils/validateOperationAmount.ts
+```
+
+Comprueba:
+
+- Campo no vacío para habilitar la consulta.
+- Formato decimal válido.
+- Monto mayor que cero.
+- Cantidad de decimales admitida por la moneda.
+- Disponibilidad del saldo para validar.
+- Importe que no supere el saldo de origen.
+
+La comparación de importes se realiza sobre cadenas decimales, sin convertir los montos a `Number`.
+
+Los decimales se toman del saldo informado por el backend. Mientras ese saldo no está disponible, se utilizan las referencias de formato ARS y USD con 2 decimales, USDT con 6 y BTC con 8. La vista previa permanece deshabilitada hasta disponer del saldo.
+
+La coma decimal se normaliza a punto antes de enviar la solicitud.
+
+El punto y la coma se interpretan como separadores decimales, no como separadores de miles.
+
+Las comprobaciones del frontend no reemplazan las validaciones del backend, que determina si la operación puede ejecutarse con los saldos y cotizaciones vigentes.
+
 ### Importes e idempotencia
 
 Los servicios reciben importes monetarios como texto. Las pantallas de operaciones conservan ese formato para validar y enviar cantidades.
 
-El progreso de las metas se calcula en centavos con `bigint`.
+En Metas, el frontend muestra los importes y el porcentaje devueltos por el servidor. Utiliza `bigint` para validar el objetivo, representar importes en centavos y limitar la barra de progreso sin recalcular el porcentaje.
 
 La presentación de importes en otras secciones puede utilizar formateadores numéricos; debe evitarse asumir precisión monetaria uniforme en toda la aplicación.
 
@@ -379,6 +429,7 @@ src/
 ├── services/        Cliente HTTP y servicios
 ├── test/            Configuración, fixtures y tests
 ├── types/           Tipos compartidos
+├── utils/           Validaciones y funciones compartidas
 ├── App.tsx          Aplicación y rutas
 ├── index.css        Estilos generales
 └── main.tsx         Punto de entrada
@@ -396,19 +447,33 @@ Completar también las pruebas manuales correspondientes al cambio.
 
 ### Operaciones
 
+- Abrir cada pantalla y comprobar que el campo vacío no muestre errores.
+- Ingresar cero, un importe negativo y caracteres no numéricos.
+- Ingresar más decimales que los permitidos por la moneda.
+- Comprobar que los errores aparezcan mientras se escribe.
+- Verificar que la vista previa permanezca deshabilitada con un importe inválido.
+- Completar un importe con coma o punto decimal.
+- Verificar el comportamiento de un separador decimal incompleto.
+- Corregir el importe y comprobar que desaparezca el error.
+- Ingresar el saldo exacto y un importe mínimo superior.
+- Cambiar o invertir las monedas y comprobar que se limpien el monto y sus errores.
 - Consultar una vista previa con saldo disponible.
 - Verificar que confirmar requiera aceptación.
 - Editar y volver a consultar.
 - Confirmar y comprobar la actualización de saldos.
-- Comprobar errores de importe y saldo.
 - Revisar la recuperación de solicitudes pendientes sin duplicar operaciones.
 
 ### Metas
 
 - Crear una meta y recargar.
 - Editarla y volver a recargar.
-- Verificar nombre, objetivo y progreso.
-- Comprobar que un error de valuación no elimine la meta guardada.
+- Verificar nombre y objetivo.
+- Comprobar que aparezcan ARS, USD, USDT y BTC.
+- Revisar el saldo original en ARS y su equivalente en USD.
+- Comprobar el progreso informado por `/goals`.
+- Verificar las fechas de valuación del resumen y del progreso.
+- Comprobar que un error en la composición de saldos no elimine la meta ni oculte un progreso válido del servidor.
+- Verificar el mensaje de progreso no disponible cuando `/goals` devuelve `progress: null`.
 
 ### Estados vacíos y errores
 
@@ -427,12 +492,14 @@ Revisar al menos en anchos de 320, 375, 768 y 1280 píxeles:
 - Ausencia de desplazamiento horizontal.
 - Títulos y textos legibles.
 - Importes largos dentro de sus tarjetas.
+- Tarjetas de las cuatro monedas de Metas sin desbordamientos.
 - Formulario y vista previa apilados en móvil.
 - Vista previa ampliada en escritorio después de cotizar.
 - Botones accesibles y sin superposiciones.
 - Navegación inferior sin tapar contenido.
 - Formularios utilizables con teclado.
 - Foco visible y mensajes de error comprensibles.
+- Mensajes de validación visibles sin tapar controles.
 
 Las pruebas automatizadas no sustituyen estas comprobaciones visuales.
 
@@ -472,7 +539,7 @@ Crear ramas desde un `dev` actualizado y abrir los PR hacia `dev`.
 Ejemplo de commit:
 
 ```bash
-git commit -m "test: agregar pruebas de operaciones y metas de ahorro"
+git commit -m "feat: validar montos en tiempo real en compra venta e intercambios"
 ```
 
 Antes del merge:
@@ -489,7 +556,7 @@ Antes del merge:
 - El importe de la vista previa es estimado y puede variar al confirmar.
 - No se ha verificado un control automático que bloquee la operación por una variación de cotización superior al 1 %.
 - La recuperación de solicitudes pendientes depende del almacenamiento de la pestaña; no es una cola persistente entre dispositivos.
-- El progreso mostrado en Metas utiliza un criterio distinto del progreso total devuelto por `/goals`.
+- La composición de saldos y el progreso de Metas se consultan por separado y pueden mostrar distintos momentos de valuación.
 - Debe revisarse la presentación de datos sintéticos o de ejemplo en comparador e historial.
 - La suite actual cubre componentes de operaciones y metas; no es una prueba integral de toda la aplicación.
 - La revisión visual responsive, de accesibilidad y de estados vacíos debe completarse sobre la versión a entregar.

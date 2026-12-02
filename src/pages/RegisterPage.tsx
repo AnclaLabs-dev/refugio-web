@@ -25,7 +25,10 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const NAME_REGEX = /^[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\s'-]+$/;
 
 export default function RegisterPage() {
-  useDocumentTitle("Creá tu cuenta | Refugio");
+  useDocumentTitle(
+    "Creá tu cuenta | Refugio",
+    "Registrate gratis en Refugio y empezá a practicar operaciones con ARS, USD, USDT y BTC en un entorno de simulación transparente.",
+  );
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -160,9 +163,9 @@ export default function RegisterPage() {
       <div className="w-full">
         {/* Título y subtítulo */}
         <div className="mb-6">
-          <h2 className="text-2xl sm:text-[1.75rem] font-bold text-ink tracking-tight">
+          <h1 className="text-2xl sm:text-[1.75rem] font-bold text-ink tracking-tight">
             Creá tu cuenta
-          </h2>
+          </h1>
           <p className="text-sm text-muted mt-1">
             Ingresá tus datos para acceder a tu billetera
           </p>
