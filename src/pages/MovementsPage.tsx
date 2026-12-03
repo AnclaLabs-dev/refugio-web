@@ -2,13 +2,13 @@ import {
   useState,
   useEffect,
   useCallback,
-  useMemo,
 } from "react";
 import { Link } from "react-router-dom";
 
 import { AppLayout } from "../components/layout/AppLayout";
 import { Button } from "../components/ui/Button";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
+import { ApiError } from "../services/api";
 import {
   getTransactions,
   type HistoryTransaction,
@@ -122,9 +122,18 @@ function inferRateSource(tx: HistoryTransaction): string {
   return "DolarApi";
 }
 
-function inferEmailStatus(tx: HistoryTransaction): EmailStatus {
-  if (tx.email_status) return tx.email_status;
-  return "SENT";
+function getMovementsErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 401) {
+      return "Tu sesión expiró. Volvé a iniciar sesión para ver tus movimientos.";
+    }
+    if (error.status === 503) {
+      return "El historial de movimientos no está disponible temporalmente. Intentá nuevamente en unos instantes.";
+    }
+    return error.message;
+  }
+
+  return "No pudimos cargar tu historial de movimientos. Revisá tu conexión e intentá nuevamente.";
 }
 
 function EmailStatusBadge({ status }: { status: EmailStatus }) {
@@ -268,7 +277,7 @@ function TransactionModal({
   if (!tx) return null;
 
   const meta = getTxMetadata(tx);
-  const emailStatus = inferEmailStatus(tx);
+  const emailStatus = tx.email_status ?? null;
   const source = inferRateSource(tx);
 
   const handleCopyId = () => {
@@ -353,12 +362,14 @@ function TransactionModal({
         </div>
 
         <div className="space-y-3 divide-y divide-line/60 text-xs">
-          <div className="flex items-center justify-between pt-2">
-            <span className="font-medium text-muted">
-              Estado del email:
-            </span>
-            <EmailStatusBadge status={emailStatus} />
-          </div>
+          {emailStatus && (
+            <div className="flex items-center justify-between pt-2">
+              <span className="font-medium text-muted">
+                Estado del email:
+              </span>
+              <EmailStatusBadge status={emailStatus} />
+            </div>
+          )}
 
           <div className="flex items-center justify-between pt-2">
             <span className="font-medium text-muted">
@@ -476,117 +487,6 @@ function TransactionModal({
   );
 }
 
-const DEMO_TRANSACTIONS: HistoryTransaction[] = [
-  {
-    id: "tx-demo-1",
-    type: "DEPOSIT",
-    direction: null,
-    from: null,
-    to: {
-      currency: "ARS",
-      amount: "150000.00",
-      balance_after: "150000.00",
-    },
-    rate: null,
-    rate_source: "DolarApi",
-    email_status: "SENT",
-    counterparty: null,
-    created_at: new Date(
-      Date.now() - 1000 * 60 * 15,
-    ).toISOString(),
-  },
-  {
-    id: "tx-demo-2",
-    type: "BUY",
-    direction: null,
-    from: {
-      currency: "ARS",
-      amount: "59000.00",
-      balance_after: "91000.00",
-    },
-    to: {
-      currency: "USD",
-      amount: "50.00",
-      balance_after: "50.00",
-    },
-    rate: "1180.00",
-    rate_source: "DolarApi",
-    rate_fetched_at: new Date(
-      Date.now() - 1000 * 60 * 20,
-    ).toISOString(),
-    email_status: "SENT",
-    counterparty: null,
-    created_at: new Date(
-      Date.now() - 1000 * 60 * 120,
-    ).toISOString(),
-  },
-  {
-    id: "tx-demo-3",
-    type: "EXCHANGE",
-    direction: null,
-    from: {
-      currency: "USD",
-      amount: "25.00",
-      balance_after: "25.00",
-    },
-    to: {
-      currency: "BTC",
-      amount: "0.00026",
-      balance_after: "0.00026",
-    },
-    rate: "96150.00",
-    rate_source: "CoinGecko",
-    rate_fetched_at: new Date(
-      Date.now() - 1000 * 60 * 60 * 5,
-    ).toISOString(),
-    email_status: "PENDING",
-    counterparty: null,
-    created_at: new Date(
-      Date.now() - 1000 * 60 * 60 * 5,
-    ).toISOString(),
-  },
-  {
-    id: "tx-demo-4",
-    type: "TRANSFER",
-    direction: "sent",
-    from: {
-      currency: "ARS",
-      amount: "10000.00",
-      balance_after: "81000.00",
-    },
-    to: null,
-    rate: null,
-    email_status: "SENT",
-    counterparty: {
-      name: "Martín Gómez",
-      alias: "martin.refugio",
-    },
-    created_at: new Date(
-      Date.now() - 1000 * 60 * 60 * 26,
-    ).toISOString(),
-  },
-  {
-    id: "tx-demo-5",
-    type: "TRANSFER",
-    direction: "received",
-    from: null,
-    to: {
-      currency: "USDT",
-      amount: "15.00",
-      balance_after: "15.00",
-    },
-    rate: null,
-    email_status: "SENT",
-    counterparty: {
-      name: "Sofía Romero",
-      alias: "sofia.crypto",
-    },
-    created_at: new Date(
-      Date.now() - 1000 * 60 * 60 * 72,
-    ).toISOString(),
-  },
-];
-
 export default function MovementsPage() {
   useDocumentTitle(
     "Historial de Movimientos | Refugio",
@@ -600,14 +500,18 @@ export default function MovementsPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [reloadAttempt, setReloadAttempt] = useState(0);
 
   const [activeCategory, setActiveCategory] =
     useState<FilterCategory>("all");
   const [currencyFilter, setCurrencyFilter] = useState("ALL");
   const [selectedTx, setSelectedTx] =
     useState<HistoryTransaction | null>(null);
-  const [usingDemoData, setUsingDemoData] = useState(false);
+
+  const hasActiveFilters =
+    activeCategory !== "all" || currencyFilter !== "ALL";
 
   const buildFilters = useCallback(
     (cursor?: string): HistoryFilters => {
@@ -640,57 +544,53 @@ export default function MovementsPage() {
   );
 
   useEffect(() => {
-    let ignore = false;
+    const controller = new AbortController();
     const filters = buildFilters();
 
-    getTransactions(filters)
-      .then((data) => {
-        if (!ignore) {
-          if (data.transactions.length > 0) {
-            setTransactions(data.transactions);
-            setNextCursor(data.next_cursor);
-            setUsingDemoData(false);
-          } else {
-            setTransactions(DEMO_TRANSACTIONS);
-            setNextCursor(null);
-            setUsingDemoData(true);
-          }
+    async function loadTransactions() {
+      setLoading(true);
+      setLoadError(null);
+      setActionError(null);
 
+      try {
+        const data = await getTransactions(filters, controller.signal);
+
+        if (!controller.signal.aborted) {
+          setTransactions(data.transactions);
+          setNextCursor(data.next_cursor);
+        }
+      } catch (err) {
+        if (!controller.signal.aborted) {
+          setTransactions([]);
+          setNextCursor(null);
+          setLoadError(getMovementsErrorMessage(err));
+        }
+      } finally {
+        if (!controller.signal.aborted) {
           setLoading(false);
         }
-      })
-      .catch(() => {
-        if (!ignore) {
-          setTransactions(DEMO_TRANSACTIONS);
-          setUsingDemoData(true);
-          setLoading(false);
-        }
-      });
+      }
+    }
+
+    void loadTransactions();
 
     return () => {
-      ignore = true;
+      controller.abort();
     };
-  }, [buildFilters]);
+  }, [buildFilters, reloadAttempt]);
 
   const handleRefresh = () => {
     setRefreshing(true);
-    setError(null);
+    setActionError(null);
 
     getTransactions(buildFilters())
       .then((data) => {
-        if (data.transactions.length > 0) {
-          setTransactions(data.transactions);
-          setNextCursor(data.next_cursor);
-          setUsingDemoData(false);
-        } else {
-          setTransactions(DEMO_TRANSACTIONS);
-          setNextCursor(null);
-          setUsingDemoData(true);
-        }
+        setTransactions(data.transactions);
+        setNextCursor(data.next_cursor);
+        setLoadError(null);
       })
-      .catch(() => {
-        setTransactions(DEMO_TRANSACTIONS);
-        setUsingDemoData(true);
+      .catch((err) => {
+        setActionError(getMovementsErrorMessage(err));
       })
       .finally(() => {
         setRefreshing(false);
@@ -701,6 +601,7 @@ export default function MovementsPage() {
     if (!nextCursor || loadingMore) return;
 
     setLoadingMore(true);
+    setActionError(null);
 
     getTransactions(buildFilters(nextCursor))
       .then((data) => {
@@ -711,62 +612,12 @@ export default function MovementsPage() {
         setNextCursor(data.next_cursor);
       })
       .catch(() => {
-        setError("No pudimos cargar más transacciones.");
+        setActionError("No pudimos cargar más transacciones. Intentá nuevamente.");
       })
       .finally(() => {
         setLoadingMore(false);
       });
   };
-
-  const filteredTransactions = useMemo(() => {
-    if (!usingDemoData) return transactions;
-
-    return transactions.filter((tx) => {
-      if (
-        activeCategory === "in" &&
-        tx.type !== "DEPOSIT" &&
-        tx.direction !== "received"
-      ) {
-        return false;
-      }
-
-      if (
-        activeCategory === "out" &&
-        tx.direction !== "sent"
-      ) {
-        return false;
-      }
-
-      if (
-        activeCategory === "swap" &&
-        !["BUY", "SELL", "EXCHANGE"].includes(tx.type)
-      ) {
-        return false;
-      }
-
-      if (
-        activeCategory === "transfer" &&
-        tx.type !== "TRANSFER"
-      ) {
-        return false;
-      }
-
-      if (currencyFilter !== "ALL") {
-        const hasCurrency =
-          tx.from?.currency === currencyFilter ||
-          tx.to?.currency === currencyFilter;
-
-        if (!hasCurrency) return false;
-      }
-
-      return true;
-    });
-  }, [
-    transactions,
-    activeCategory,
-    currencyFilter,
-    usingDemoData,
-  ]);
 
   return (
     <AppLayout>
@@ -814,41 +665,21 @@ export default function MovementsPage() {
           </Button>
         </header>
 
-        {error && (
-          <div className="flex items-center justify-between rounded-xl border border-line bg-surface-soft/60 px-4 py-2.5 text-xs text-muted">
-            <span>{error}</span>
+        {actionError && (
+          <div
+            role="alert"
+            className="flex items-center justify-between rounded-xl border border-danger/30 bg-danger-surface px-4 py-2.5 text-xs font-medium text-danger"
+          >
+            <span>{actionError}</span>
 
             <button
               type="button"
-              onClick={() => setError(null)}
-              className="font-bold text-muted hover:text-ink"
+              onClick={() => setActionError(null)}
+              className="font-bold text-danger hover:opacity-80"
               aria-label="Cerrar mensaje"
             >
               ✕
             </button>
-          </div>
-        )}
-
-        {usingDemoData && (
-          <div className="flex items-start gap-2.5 rounded-xl border border-line bg-surface-soft/80 px-4 py-2.5 text-xs text-muted shadow-2xs sm:items-center">
-            <svg
-              viewBox="0 0 16 16"
-              width="14"
-              height="14"
-              fill="currentColor"
-              aria-hidden="true"
-              className="mt-0.5 shrink-0 text-brand sm:mt-0"
-            >
-              <path d="M8 1a7 7 0 1 0 7 7A7.008 7.008 0 0 0 8 1Zm0 12.5A5.5 5.5 0 1 1 13.5 8 5.506 5.506 0 0 1 8 13.5ZM8 4.25a.875.875 0 1 0 .875.875A.875.875 0 0 0 8 4.25ZM7.25 7h1.5v4.5h-1.5Z" />
-            </svg>
-
-            <span>
-              <strong className="font-semibold text-ink">
-                Movimientos de ejemplo:
-              </strong>{" "}
-              Mostramos registros de muestra para ilustrar el formato
-              visual del historial.
-            </span>
           </div>
         )}
 
@@ -905,12 +736,21 @@ export default function MovementsPage() {
           </div>
         </div>
 
-        <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface shadow-xs">
-          {loading && transactions.length === 0 ? (
-            <div className="space-y-4 p-8">
+        <div
+          aria-busy={loading}
+          className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface shadow-xs"
+        >
+          {loading ? (
+            <div
+              role="status"
+              aria-label="Cargando movimientos"
+              className="space-y-4 p-8"
+            >
+              <span className="sr-only">Cargando movimientos…</span>
               {[1, 2, 3, 4].map((item) => (
                 <div
                   key={item}
+                  aria-hidden="true"
                   className="flex animate-pulse items-center justify-between"
                 >
                   <div className="flex items-center gap-3">
@@ -929,7 +769,23 @@ export default function MovementsPage() {
                 </div>
               ))}
             </div>
-          ) : filteredTransactions.length === 0 ? (
+          ) : loadError ? (
+            <div className="p-10 text-center space-y-3">
+              <p role="alert" className="text-sm font-semibold text-danger">
+                {loadError}
+              </p>
+              <div className="flex justify-center">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="px-4! py-2! text-xs"
+                  onClick={() => setReloadAttempt((prev) => prev + 1)}
+                >
+                  Reintentar
+                </Button>
+              </div>
+            </div>
+          ) : transactions.length === 0 ? (
             <div className="p-12 text-center">
               <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-2xl bg-surface-soft text-muted">
                 <svg
@@ -950,26 +806,31 @@ export default function MovementsPage() {
               </div>
 
               <h3 className="text-sm font-bold text-ink">
-                No hay movimientos registrados
+                {hasActiveFilters
+                  ? "No hay movimientos con estos filtros"
+                  : "Todavía no tenés movimientos registrados"}
               </h3>
 
               <p className="mx-auto mt-1 max-w-sm text-xs text-muted">
-                No encontramos operaciones que coincidan con los
-                filtros aplicados.
+                {hasActiveFilters
+                  ? "No encontramos operaciones que coincidan con los filtros aplicados."
+                  : "Cuando recargues saldo, compres, vendas, intercambies o transfieras, vas a ver cada operación acá."}
               </p>
 
               <div className="mt-4 flex items-center justify-center gap-2">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  className="px-3! py-1.5! text-xs"
-                  onClick={() => {
-                    setActiveCategory("all");
-                    setCurrencyFilter("ALL");
-                  }}
-                >
-                  Limpiar filtros
-                </Button>
+                {hasActiveFilters && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="px-3! py-1.5! text-xs"
+                    onClick={() => {
+                      setActiveCategory("all");
+                      setCurrencyFilter("ALL");
+                    }}
+                  >
+                    Limpiar filtros
+                  </Button>
+                )}
 
                 <Link
                   to="/trade"
@@ -980,9 +841,9 @@ export default function MovementsPage() {
               </div>
             </div>
           ) : (
-            filteredTransactions.map((tx) => {
+            transactions.map((tx) => {
               const meta = getTxMetadata(tx);
-              const emailStatus = inferEmailStatus(tx);
+              const emailStatus = tx.email_status ?? null;
               const source = inferRateSource(tx);
 
               return (
@@ -1063,7 +924,7 @@ export default function MovementsPage() {
                   </div>
 
                   <div className="flex shrink-0 items-center justify-between gap-3 sm:justify-end sm:text-right">
-                    <EmailStatusBadge status={emailStatus} />
+                    {emailStatus && <EmailStatusBadge status={emailStatus} />}
 
                     <div>
                       <p
