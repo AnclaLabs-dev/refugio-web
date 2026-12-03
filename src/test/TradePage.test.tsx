@@ -797,4 +797,57 @@ describe("Comprar y vender", () => {
       "No pudimos actualizar tu saldo. La venta ya fue realizada; reintentá solo la consulta de saldos.",
     );
   });
+
+  it("muestra Operación recuperada cuando replayed es true", async () => {
+    vi.mocked(createExchange).mockImplementationOnce(async (operation) => ({
+      ...makeExchangeResult(operation),
+      replayed: true,
+    }));
+
+    renderPage();
+    const user = await requestPreview();
+    await user.click(await screen.findByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: "Confirmar compra" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Operación recuperada" }),
+    ).toBeInTheDocument();
+  });
+
+  it("aborta antes de llamar a createExchange si sessionStorage falla al guardar", async () => {
+    const spy = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw new Error("QuotaExceededError");
+      });
+
+    renderPage();
+    const user = await requestPreview();
+    await user.click(await screen.findByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: "Confirmar compra" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /Habilitá el almacenamiento de la pestaña/,
+    );
+    expect(createExchange).not.toHaveBeenCalled();
+
+    spy.mockRestore();
+  });
+
+  it("conserva la operación pendiente ante error 503 en confirmación e ignora sessionStorage corrupto al montar", async () => {
+    sessionStorage.setItem(PENDING_EXCHANGE_KEY, "{invalido");
+    vi.mocked(createExchange).mockRejectedValueOnce(
+      new ApiError("Sin cotizaciones", 503),
+    );
+
+    renderPage();
+    const user = await requestPreview();
+    await user.click(await screen.findByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: "Confirmar compra" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /Conservamos la operación para reintentar/,
+    );
+    expect(sessionStorage.getItem(PENDING_EXCHANGE_KEY)).not.toBeNull();
+  });
 });

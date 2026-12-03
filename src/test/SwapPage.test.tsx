@@ -742,4 +742,37 @@ describe("Intercambiar", () => {
       sessionStorage.getItem(PENDING_EXCHANGE_KEY),
     ).toBeNull();
   });
+
+  it("muestra Operación recuperada si replayed es true y bloquea confirmación si sessionStorage no está disponible", async () => {
+    const spy = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw new Error("Storage blocked");
+      });
+
+    renderPage();
+    const user = await requestPreview();
+    await user.click(await screen.findByRole("checkbox"));
+    await user.click(
+      screen.getByRole("button", { name: "Confirmar intercambio" }),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /Habilitá el almacenamiento de la pestaña/,
+    );
+    expect(createExchange).not.toHaveBeenCalled();
+    spy.mockRestore();
+
+    vi.mocked(createExchange).mockImplementationOnce(async (op) => ({
+      ...makeExchangeResult(op),
+      replayed: true,
+    }));
+
+    await user.click(
+      screen.getByRole("button", { name: "Confirmar intercambio" }),
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Operación recuperada" }),
+    ).toBeInTheDocument();
+  });
 });
