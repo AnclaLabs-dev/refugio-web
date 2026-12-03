@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { useAuth } from "../context/AuthContext";
@@ -6,6 +6,7 @@ import { AppLayout } from "../components/layout/AppLayout";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
 import { QuotesPanel } from "../components/dashboard/QuotesPanel";
+import { ApiError } from "../services/api";
 import {
   getWallet,
   createDeposit,
@@ -14,6 +15,17 @@ import {
   type DepositCurrency,
 } from "../services/wallet";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
+import {
+  formatDecimalEsAR,
+  validateDepositAmount,
+} from "../utils/amounts";
+import {
+  getPendingDepositKey,
+  readPendingDeposit,
+  removePendingItem,
+  savePendingDeposit,
+  type PendingDepositOperation,
+} from "../utils/pendingOperations";
 
 const RateHistoryComparator = lazy(() =>
   import("../components/dashboard/RateHistoryComparator").then((module) => ({
@@ -67,14 +79,23 @@ type WalletState =
 
 // Agrupa los dígitos sin convertir el importe a Number.
 function formatBalance(amount: string): string {
-  const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(amount);
+  return formatDecimalEsAR(amount);
+}
 
-  if (!match) return amount;
+function getDepositErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 401) {
+      return "Tu sesión expiró. Volvé a iniciar sesión para recuperar el estado de tu recarga.";
+    }
+    if (error.status === 503) {
+      return "El servicio de recargas no está disponible temporalmente. Conservamos tu solicitud para reintentar con los mismos datos.";
+    }
+    if ([400, 404, 409, 422].includes(error.status)) {
+      return error.message;
+    }
+  }
 
-  const [, sign, integer, fraction] = match;
-  const grouped = integer.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-
-  return `${sign}${grouped}${fraction !== undefined ? `,${fraction}` : ""}`;
+  return "No pudimos confirmar el resultado de la recarga. Recuperá o reintentá la solicitud pendiente antes de iniciar otra.";
 }
 
 function WalletIcon() {
@@ -104,8 +125,22 @@ export default function DashboardPage() {
     "Consultá tus saldos en ARS, USD, USDT y BTC, cotizaciones de referencia en vivo y el comparador histórico de rendimientos en Refugio.",
   );
 
-  const { user, firebaseUser, logout } = useAuth();
+  const { user, firebaseUser } = useAuth();
+  const userId = user?.uid ?? firebaseUser?.uid ?? null;
+
+  return (
+    <DashboardContent
+      key={userId ?? "without-session"}
+      userId={userId}
+    />
+  );
+}
+
+function DashboardContent({ userId }: { userId: string | null }) {
+  const { user, logout } = useAuth();
   const navigate = useNavigate();
+
+  const depositStorageKey = getPendingDepositKey(userId);
 
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
@@ -114,18 +149,32 @@ export default function DashboardPage() {
   });
   const [attempt, setAttempt] = useState(0);
 
-  // Modal de Recarga Simulada
+  // Modal de Recarga Simulada con idempotencia persistente
   const [showReloadModal, setShowReloadModal] = useState(false);
   const [reloadCurrency, setReloadCurrency] = useState<DepositCurrency>("ARS");
   const [reloadAmount, setReloadAmount] = useState("100000");
   const [reloading, setReloading] = useState(false);
   const [reloadNotice, setReloadNotice] = useState<string | null>(null);
   const [reloadError, setReloadError] = useState<string | null>(null);
+  const [pendingDeposit, setPendingDeposit] =
+    useState<PendingDepositOperation | null>(() =>
+      readPendingDeposit(depositStorageKey),
+    );
+
+  const reloadingRef = useRef(false);
+  const mountedRef = useRef(false);
 
   const userName = user?.displayName || user?.email || "Usuario";
 
   useEffect(() => {
-    if (!firebaseUser) return;
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!userId) return;
 
     const controller = new AbortController();
 
@@ -156,7 +205,7 @@ export default function DashboardPage() {
     void loadWallet();
 
     return () => controller.abort();
-  }, [firebaseUser, attempt]);
+  }, [userId, attempt]);
 
   const handleLogout = async () => {
     if (loggingOut) return;
@@ -174,53 +223,98 @@ export default function DashboardPage() {
     }
   };
 
-  const handleReloadSimulated = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const executeDeposit = async (operation: PendingDepositOperation) => {
+    reloadingRef.current = true;
+    setReloading(true);
     setReloadError(null);
     setReloadNotice(null);
 
-    const amountNum = parseFloat(reloadAmount);
-    if (isNaN(amountNum) || amountNum <= 0) {
-      setReloadError("Ingresá un monto válido mayor a 0.");
+    try {
+      const result = await createDeposit({
+        currency: operation.currency,
+        amount: operation.amount,
+        idempotency_key: operation.idempotency_key,
+      });
+
+      removePendingItem(depositStorageKey);
+
+      if (!mountedRef.current) return;
+
+      setPendingDeposit(null);
+      // Refrescar balances reales desde PostgreSQL
+      setAttempt((current) => current + 1);
+
+      const formattedAmount = formatDecimalEsAR(result.deposit.amount);
+      setReloadNotice(
+        result.replayed
+          ? `¡Recarga recuperada sin duplicación! Se acreditaron $${formattedAmount} ${operation.currency} en tu cuenta.`
+          : `¡Recarga exitosa! Se acreditaron $${formattedAmount} ${operation.currency} en tu cuenta.`,
+      );
+    } catch (err) {
+      if (!mountedRef.current) return;
+
+      setReloadError(getDepositErrorMessage(err));
+
+      const rejected =
+        err instanceof ApiError &&
+        [400, 404, 409, 422].includes(err.status);
+
+      if (rejected) {
+        removePendingItem(depositStorageKey);
+        setPendingDeposit(null);
+      }
+    } finally {
+      reloadingRef.current = false;
+      if (mountedRef.current) {
+        setReloading(false);
+      }
+    }
+  };
+
+  const handleReloadSimulated = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (reloadingRef.current || reloading) return;
+
+    setReloadError(null);
+    setReloadNotice(null);
+
+    if (!depositStorageKey) {
+      setReloadError("Tu sesión no está disponible. Volvé a iniciar sesión.");
+      return;
+    }
+
+    if (pendingDeposit) {
+      await executeDeposit(pendingDeposit);
       return;
     }
 
     const limits = DEPOSIT_LIMITS[reloadCurrency];
-    if (amountNum < 1) {
-      setReloadError("El monto mínimo por recarga es 1.");
+    const validation = validateDepositAmount(
+      reloadAmount,
+      reloadCurrency,
+      limits.perDeposit,
+    );
+
+    if (!validation.isValid) {
+      setReloadError(validation.error);
       return;
     }
-    if (amountNum > limits.perDeposit) {
+
+    const operation: PendingDepositOperation = {
+      currency: reloadCurrency,
+      amount: validation.normalizedAmount,
+      idempotency_key: window.crypto.randomUUID(),
+    };
+
+    if (!savePendingDeposit(depositStorageKey, operation)) {
       setReloadError(
-        `El monto máximo por recarga es ${limits.perDeposit.toLocaleString("es-AR")} ${reloadCurrency}.`
+        "No pudimos preparar la recarga en este navegador. Habilitá el almacenamiento de la pestaña e intentá nuevamente.",
       );
       return;
     }
 
-    setReloading(true);
-
-    try {
-      const result = await createDeposit({
-        currency: reloadCurrency,
-        amount: amountNum,
-      });
-
-      // Refrescar balances reales desde PostgreSQL
-      setAttempt((current) => current + 1);
-
-      const formattedAmount = Number(result.deposit.amount).toLocaleString("es-AR");
-      setReloadNotice(
-        `¡Recarga exitosa! Se acreditaron $${formattedAmount} ${reloadCurrency} en tu cuenta.`
-      );
-    } catch (err) {
-      setReloadError(
-        err instanceof Error
-          ? err.message
-          : "No pudimos completar la recarga en el servidor. Intentá nuevamente."
-      );
-    } finally {
-      setReloading(false);
-    }
+    setPendingDeposit(operation);
+    await executeDeposit(operation);
   };
 
   return (
@@ -283,6 +377,41 @@ export default function DashboardPage() {
             </Button>
           </div>
         </header>
+
+        {/* Aviso de recarga pendiente si el usuario cerró el modal o recargó la página */}
+        {pendingDeposit && !showReloadModal && (
+          <section
+            aria-labelledby="pending-deposit-banner-title"
+            className="flex flex-col justify-between gap-3 rounded-2xl border border-line bg-warning-surface p-4 shadow-xs sm:flex-row sm:items-center"
+          >
+            <div className="space-y-0.5">
+              <h2
+                id="pending-deposit-banner-title"
+                className="text-sm font-bold text-warning"
+              >
+                Recarga pendiente de respuesta
+              </h2>
+              <p className="text-xs text-ink">
+                Tenés una recarga de{" "}
+                <strong className="tabular-nums">
+                  ${formatDecimalEsAR(pendingDeposit.amount)} {pendingDeposit.currency}
+                </strong>{" "}
+                sin confirmar. Recuperá su resultado antes de iniciar otra.
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="primary"
+              className="!py-2 !px-3.5 text-xs font-bold shrink-0 cursor-pointer"
+              onClick={() => {
+                setShowReloadModal(true);
+                setReloadNotice(null);
+              }}
+            >
+              Recuperar recarga
+            </Button>
+          </section>
+        )}
 
         {/* Banner Hero */}
         <section
@@ -483,10 +612,61 @@ export default function DashboardPage() {
                     Entendido
                   </Button>
                 </div>
-              ) : (
-                <form onSubmit={handleReloadSimulated} className="space-y-4">
+              ) : pendingDeposit ? (
+                <div className="space-y-4">
+                  <div className="p-3.5 rounded-xl bg-warning-surface border border-line text-ink text-sm leading-relaxed space-y-1">
+                    <p className="font-bold text-warning">
+                      Recarga pendiente de respuesta
+                    </p>
+                    <p className="text-xs">
+                      Solicitud:{" "}
+                      <strong className="tabular-nums">
+                        ${formatDecimalEsAR(pendingDeposit.amount)}{" "}
+                        {pendingDeposit.currency}
+                      </strong>
+                      . Recuperá el resultado con la misma clave antes de iniciar otra recarga.
+                    </p>
+                  </div>
+
                   {reloadError && (
-                    <div className="p-3 rounded-xl bg-danger-surface border border-danger/30 text-danger text-xs font-semibold">
+                    <div
+                      role="alert"
+                      className="p-3 rounded-xl bg-danger-surface border border-danger/30 text-danger text-xs font-semibold"
+                    >
+                      {reloadError}
+                    </div>
+                  )}
+
+                  <div className="flex gap-2 justify-end pt-2">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => setShowReloadModal(false)}
+                      disabled={reloading}
+                    >
+                      Cerrar
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="primary"
+                      loading={reloading}
+                      loadingText="Recuperando recarga…"
+                      className="font-bold"
+                      onClick={() => {
+                        void executeDeposit(pendingDeposit);
+                      }}
+                    >
+                      Recuperar resultado o reintentar
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <form onSubmit={handleReloadSimulated} className="space-y-4" noValidate>
+                  {reloadError && (
+                    <div
+                      role="alert"
+                      className="p-3 rounded-xl bg-danger-surface border border-danger/30 text-danger text-xs font-semibold"
+                    >
                       {reloadError}
                     </div>
                   )}
@@ -504,6 +684,7 @@ export default function DashboardPage() {
                       onChange={(e) => {
                         const curr = e.target.value as DepositCurrency;
                         setReloadCurrency(curr);
+                        setReloadError(null);
                         if (curr === "ARS") setReloadAmount("100000");
                         if (curr === "USD") setReloadAmount("500");
                       }}
@@ -519,12 +700,15 @@ export default function DashboardPage() {
 
                   <Input
                     label="Monto a recargar"
-                    type="number"
-                    step="any"
-                    min="1"
-                    max={DEPOSIT_LIMITS[reloadCurrency].perDeposit}
+                    type="text"
+                    inputMode="decimal"
+                    placeholder={reloadCurrency === "ARS" ? "100000" : "500"}
                     value={reloadAmount}
-                    onChange={(e) => setReloadAmount(e.target.value)}
+                    onChange={(e) => {
+                      setReloadAmount(e.target.value);
+                      if (reloadError) setReloadError(null);
+                    }}
+                    hint={`Hasta 2 decimales (coma o punto), sin separadores de miles. Máximo ${DEPOSIT_LIMITS[reloadCurrency].perDeposit.toLocaleString("es-AR")} ${reloadCurrency}.`}
                     required
                   />
 

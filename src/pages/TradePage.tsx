@@ -24,6 +24,16 @@ import {
   type WalletBalance,
 } from "../services/wallet";
 import { validateOperationAmount } from "../utils/validateOperationAmount";
+import {
+  formatDecimalEsAR as formatAmount,
+  formatSpreadPercent as formatSpread,
+} from "../utils/amounts";
+import {
+  getPendingExchangeKey,
+  readPendingExchange,
+  removePendingItem,
+  savePendingExchange,
+} from "../utils/pendingOperations";
 
 type TradeMode = "buy" | "sell";
 type OperationKind = TradeMode | "operation";
@@ -32,7 +42,6 @@ type CryptoCurrency = "USDT" | "BTC";
 
 const fiatCurrencies: FiatCurrency[] = ["ARS", "USD"];
 const cryptoCurrencies: CryptoCurrency[] = ["USDT", "BTC"];
-const allCurrencies: string[] = ["ARS", "USD", "USDT", "BTC"];
 
 interface OperationCopy {
   confirmButton: string;
@@ -94,40 +103,6 @@ function resolveOperationKind(
   return "operation";
 }
 
-function formatAmount(value: string): string {
-  const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(value);
-
-  if (!match) return value;
-
-  const [, sign, integer, fraction] = match;
-  const grouped = integer.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-
-  return `${sign}${grouped}${
-    fraction !== undefined ? `,${fraction}` : ""
-  }`;
-}
-
-function formatSpread(value: string): string {
-  const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(value);
-
-  if (!match) return "No disponible";
-
-  const [, sign, integer, fraction = ""] = match;
-  const paddedFraction = fraction.padEnd(2, "0");
-
-  const percentInteger = `${integer}${paddedFraction.slice(0, 2)}`
-    .replace(/^0+(?=\d)/, "");
-
-  const percentFraction = paddedFraction
-    .slice(2)
-    .replace(/0+$/, "")
-    .padEnd(2, "0");
-
-  return `${formatAmount(
-    `${sign}${percentInteger}.${percentFraction}`,
-  )} %`;
-}
-
 function formatDate(value: string): string {
   const date = new Date(value);
 
@@ -180,59 +155,6 @@ function getConfirmationError(error: unknown): string {
   );
 }
 
-function readPending(
-  storageKey: string | null,
-): CreateExchangeParams | null {
-  if (!storageKey) return null;
-
-  try {
-    const raw = sessionStorage.getItem(storageKey);
-
-    if (!raw) return null;
-
-    const data: unknown = JSON.parse(raw);
-
-    if (
-      !data ||
-      typeof data !== "object" ||
-      !("from" in data) ||
-      !("to" in data) ||
-      !("amount" in data) ||
-      !("idempotency_key" in data) ||
-      typeof data.from !== "string" ||
-      typeof data.to !== "string" ||
-      typeof data.amount !== "string" ||
-      typeof data.idempotency_key !== "string" ||
-      !allCurrencies.includes(data.from) ||
-      !allCurrencies.includes(data.to) ||
-      data.from === data.to ||
-      !/^\d+(?:\.\d+)?$/.test(data.amount) ||
-      !/[1-9]/.test(data.amount) ||
-      data.idempotency_key.length < 8 ||
-      data.idempotency_key.length > 64
-    ) {
-      return null;
-    }
-
-    return {
-      from: data.from as TradeCurrency,
-      to: data.to as TradeCurrency,
-      amount: data.amount,
-      idempotency_key: data.idempotency_key,
-    };
-  } catch {
-    return null;
-  }
-}
-
-function removePending(storageKey: string) {
-  try {
-    sessionStorage.removeItem(storageKey);
-  } catch {
-    // El resultado del backend no depende de este borrado.
-  }
-}
-
 export default function TradePage() {
   useDocumentTitle(
     "Comprar y Vender | Refugio",
@@ -250,9 +172,7 @@ export default function TradePage() {
 }
 
 function TradeContent({ userId }: { userId: string | null }) {
-  const storageKey = userId
-    ? `refugio:pending-exchange:${userId}`
-    : null;
+  const storageKey = getPendingExchangeKey(userId);
 
   const [mode, setMode] = useState<TradeMode>("buy");
   const [fiat, setFiat] = useState<FiatCurrency>("ARS");
@@ -273,7 +193,7 @@ function TradeContent({ userId }: { userId: string | null }) {
   const [accepted, setAccepted] = useState(false);
 
   const [pending, setPending] = useState<CreateExchangeParams | null>(
-    () => readPending(storageKey),
+    () => readPendingExchange(storageKey),
   );
   const [confirming, setConfirming] = useState(false);
   const [confirmationError, setConfirmationError] = useState("");
@@ -570,12 +490,7 @@ function TradeContent({ userId }: { userId: string | null }) {
         idempotency_key: window.crypto.randomUUID(),
       };
 
-      try {
-        sessionStorage.setItem(
-          storageKey,
-          JSON.stringify(operation),
-        );
-      } catch {
+      if (!savePendingExchange(storageKey, operation)) {
         setConfirmationError(
           "No pudimos preparar la operación en este navegador. Habilitá el almacenamiento de la pestaña e intentá nuevamente.",
         );
@@ -592,7 +507,7 @@ function TradeContent({ userId }: { userId: string | null }) {
     try {
       const response = await createExchange(operation);
 
-      removePending(storageKey);
+      removePendingItem(storageKey);
 
       if (!mounted.current) return;
 
@@ -613,7 +528,7 @@ function TradeContent({ userId }: { userId: string | null }) {
         [400, 404, 409, 422].includes(error.status);
 
       if (rejected) {
-        removePending(storageKey);
+        removePendingItem(storageKey);
         setPending(null);
         setQuote(null);
         setAccepted(false);

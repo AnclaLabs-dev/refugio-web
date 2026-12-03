@@ -22,6 +22,18 @@ import {
   type TransferCurrency,
   type TransferResult,
 } from "../types/transfer";
+import {
+  formatDecimalEsAR,
+  fromMinorUnits,
+  toMinorUnits,
+} from "../utils/amounts";
+import {
+  getPendingTransferKey,
+  readPendingTransfer,
+  removePendingItem,
+  savePendingTransfer,
+  type PendingTransferOperation,
+} from "../utils/pendingOperations";
 
 type Step = "recipient" | "amount" | "confirm" | "receipt";
 
@@ -37,53 +49,8 @@ const QUICK_PERCENTAGES = [
   { label: "Máx", value: 100 },
 ] as const;
 
-function toMinorUnits(raw: string, decimals: number): bigint | null {
-  const cleaned = raw.trim().replace(",", ".");
-  const match = /^(\d+)(?:\.(\d+))?$/.exec(cleaned);
-  if (!match) return null;
-
-  const [, integerPart, fractionPart = ""] = match;
-  if (fractionPart.length > decimals) return null;
-
-  const paddedFraction = fractionPart.padEnd(decimals, "0");
-  return BigInt(`${integerPart}${paddedFraction}`);
-}
-
-function fromMinorUnits(
-  units: bigint,
-  decimals: number,
-  trimTrailingZeros = false,
-): string {
-  const negative = units < 0n;
-  const abs = negative ? -units : units;
-  const str = abs.toString().padStart(decimals + 1, "0");
-  const integerPart = str.slice(0, str.length - decimals);
-  let fractionPart = str.slice(str.length - decimals);
-
-  if (trimTrailingZeros) {
-    fractionPart = fractionPart.replace(/0+$/, "");
-  }
-
-  const sign = negative ? "-" : "";
-  return fractionPart ? `${sign}${integerPart}.${fractionPart}` : `${sign}${integerPart}`;
-}
-
 function formatAmountEsAR(raw: string, maxDecimals?: number): string {
-  const normalized = raw.trim().replace(",", ".");
-  const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(normalized);
-  if (!match) return raw;
-
-  const [, sign, integerPart, rawFraction] = match;
-  const groupedInteger = integerPart.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-
-  if (rawFraction === undefined) {
-    return `${sign}${groupedInteger}`;
-  }
-
-  const fraction =
-    maxDecimals !== undefined ? rawFraction.slice(0, maxDecimals) : rawFraction;
-
-  return fraction ? `${sign}${groupedInteger},${fraction}` : `${sign}${groupedInteger}`;
+  return formatDecimalEsAR(raw, { maxDecimals });
 }
 
 function formatDateTime(value: string): string {
@@ -130,12 +97,12 @@ function getTransferErrorMessage(error: unknown): string {
       return "Tu sesión expiró. Volvé a iniciar sesión para confirmar el estado de tu transferencia.";
     }
     if (error.status === 503) {
-      return "El servicio de transferencias no está disponible temporalmente. Intentá de nuevo en unos instantes.";
+      return "El servicio de transferencias no está disponible temporalmente. Conservamos tu solicitud para reintentar con los mismos datos.";
     }
     return error.message;
   }
 
-  return "No pudimos completar la transferencia. Revisá tu conexión e intentá nuevamente.";
+  return "No pudimos confirmar el resultado de la transferencia. Recuperá o reintentá la solicitud pendiente antes de iniciar otra.";
 }
 
 export default function TransferPage() {
@@ -144,7 +111,19 @@ export default function TransferPage() {
     "Enviá fondos simulados por alias a otras cuentas de Refugio de forma rápida y con confirmación previa.",
   );
 
-  const { firebaseUser } = useAuth();
+  const { user, firebaseUser } = useAuth();
+  const userId = user?.uid ?? firebaseUser?.uid ?? null;
+
+  return (
+    <TransferContent
+      key={userId ?? "without-session"}
+      userId={userId}
+    />
+  );
+}
+
+function TransferContent({ userId }: { userId: string | null }) {
+  const storageKey = getPendingTransferKey(userId);
 
   // Estado general de billetera y perfil propio
   const [walletState, setWalletState] = useState<WalletState>({
@@ -168,8 +147,11 @@ export default function TransferPage() {
   const [amountInput, setAmountInput] = useState("");
   const [amountError, setAmountError] = useState<string | null>(null);
 
-  // Paso 3: Confirmación e idempotencia
-  const [idempotencyKey, setIdempotencyKey] = useState<string>("");
+  // Paso 3: Confirmación e idempotencia persistente
+  const [pendingTransfer, setPendingTransfer] =
+    useState<PendingTransferOperation | null>(() =>
+      readPendingTransfer(storageKey),
+    );
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -178,14 +160,26 @@ export default function TransferPage() {
   const [copiedTxId, setCopiedTxId] = useState(false);
 
   const lookupAbortRef = useRef<AbortController | null>(null);
+  const submittingRef = useRef(false);
+  const mountedRef = useRef(false);
 
   useEffect(() => {
-    if (!firebaseUser) return;
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      lookupAbortRef.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!userId) return;
 
     const controller = new AbortController();
 
     async function loadInitialData() {
-      setWalletState({ status: "loading" });
+      setWalletState((previous) =>
+        previous.status === "success" ? previous : { status: "loading" },
+      );
 
       try {
         const [walletData, meData] = await Promise.all([
@@ -215,13 +209,7 @@ export default function TransferPage() {
     void loadInitialData();
 
     return () => controller.abort();
-  }, [firebaseUser, walletAttempt]);
-
-  useEffect(() => {
-    return () => {
-      lookupAbortRef.current?.abort();
-    };
-  }, []);
+  }, [userId, walletAttempt]);
 
   const balancesByCurrency = useMemo(() => {
     const map = new Map<TransferCurrency, WalletBalance>();
@@ -389,6 +377,8 @@ export default function TransferPage() {
 
   const handleProceedToConfirm = (event: FormEvent) => {
     event.preventDefault();
+    if (pendingTransfer) return;
+
     const error = validateAmountStep();
     if (error) {
       setAmountError(error);
@@ -397,37 +387,91 @@ export default function TransferPage() {
 
     setAmountError(null);
     setSubmitError(null);
-    setIdempotencyKey(crypto.randomUUID());
     setStep("confirm");
   };
 
-  const handleConfirmTransfer = async () => {
-    if (!recipient || submitting || amountUnits === null) return;
-
+  const executeTransfer = async (operation: PendingTransferOperation) => {
+    submittingRef.current = true;
     setSubmitting(true);
     setSubmitError(null);
 
-    const exactAmount = fromMinorUnits(amountUnits, currentMeta.decimals, true);
-
     try {
       const response = await createTransfer({
-        to_alias: recipient.alias,
-        currency,
-        amount: exactAmount,
-        idempotency_key: idempotencyKey || crypto.randomUUID(),
+        to_alias: operation.to_alias,
+        currency: operation.currency,
+        amount: operation.amount,
+        idempotency_key: operation.idempotency_key,
       });
 
+      removePendingItem(storageKey);
+
+      if (!mountedRef.current) return;
+
+      setPendingTransfer(null);
       setResult(response);
       setStep("receipt");
       setWalletAttempt((prev) => prev + 1);
     } catch (error) {
+      if (!mountedRef.current) return;
+
       setSubmitError(getTransferErrorMessage(error));
+
+      const rejected =
+        error instanceof ApiError &&
+        [400, 404, 409, 422].includes(error.status);
+
+      if (rejected) {
+        removePendingItem(storageKey);
+        setPendingTransfer(null);
+        setWalletAttempt((prev) => prev + 1);
+      }
     } finally {
-      setSubmitting(false);
+      submittingRef.current = false;
+      if (mountedRef.current) {
+        setSubmitting(false);
+      }
     }
   };
 
+  const handleConfirmTransfer = async () => {
+    if (submittingRef.current || submitting) return;
+
+    if (!storageKey) {
+      setSubmitError(
+        "Tu sesión no está disponible. Volvé a iniciar sesión.",
+      );
+      return;
+    }
+
+    if (pendingTransfer) {
+      await executeTransfer(pendingTransfer);
+      return;
+    }
+
+    if (!recipient || amountUnits === null) return;
+
+    const exactAmount = fromMinorUnits(amountUnits, currentMeta.decimals, true);
+    const operation: PendingTransferOperation = {
+      to_alias: normalizeAlias(recipient.alias),
+      recipient_name: recipient.name,
+      currency,
+      amount: exactAmount,
+      idempotency_key: window.crypto.randomUUID(),
+    };
+
+    if (!savePendingTransfer(storageKey, operation)) {
+      setSubmitError(
+        "No pudimos preparar la transferencia en este navegador. Habilitá el almacenamiento de la pestaña e intentá nuevamente.",
+      );
+      return;
+    }
+
+    setPendingTransfer(operation);
+    await executeTransfer(operation);
+  };
+
   const handleResetFlow = () => {
+    if (pendingTransfer || submitting) return;
     setStep("recipient");
     setAliasInput("");
     setRecipient(null);
@@ -435,7 +479,6 @@ export default function TransferPage() {
     setAmountInput("");
     setAmountError(null);
     setSubmitError(null);
-    setIdempotencyKey("");
     setResult(null);
     setCopiedTxId(false);
   };
@@ -486,8 +529,72 @@ export default function TransferPage() {
           )}
         </header>
 
+        {/* Operación pendiente de respuesta (recuperación idempotente) */}
+        {pendingTransfer && (
+          <section
+            aria-labelledby="transfer-pending-title"
+            className="rounded-2xl border border-line bg-warning-surface p-5 shadow-xs space-y-4 sm:p-6"
+          >
+            <h2
+              id="transfer-pending-title"
+              className="text-xl font-bold text-warning"
+            >
+              Transferencia pendiente de respuesta
+            </h2>
+
+            <p className="text-sm leading-relaxed text-ink">
+              Solicitud: transferir{" "}
+              <strong className="tabular-nums">
+                {formatAmountEsAR(
+                  pendingTransfer.amount,
+                  TRANSFER_CURRENCY_META[pendingTransfer.currency].decimals,
+                )}{" "}
+                {pendingTransfer.currency}
+              </strong>{" "}
+              a{" "}
+              <strong>
+                {pendingTransfer.recipient_name || pendingTransfer.to_alias}
+              </strong>{" "}
+              (<span className="font-mono text-xs">{pendingTransfer.to_alias}</span>).
+              Recuperá su resultado antes de iniciar otra transferencia.
+            </p>
+
+            {submitError && (
+              <div
+                role="alert"
+                className="rounded-xl border border-danger/30 bg-danger-surface p-3.5 text-sm font-semibold text-danger"
+              >
+                {submitError}
+              </div>
+            )}
+
+            <Button
+              type="button"
+              variant="primary"
+              loading={submitting}
+              loadingText="Recuperando transferencia…"
+              onClick={() => {
+                void handleConfirmTransfer();
+              }}
+              className="cursor-pointer"
+            >
+              Recuperar resultado o reintentar
+            </Button>
+          </section>
+        )}
+
+        {/* Error de transferencia rechazada definitivamente fuera del paso confirm */}
+        {!pendingTransfer && submitError && step !== "confirm" && (
+          <div
+            role="alert"
+            className="rounded-xl border border-danger/30 bg-danger-surface p-3.5 text-sm font-semibold text-danger"
+          >
+            {submitError}
+          </div>
+        )}
+
         {/* Indicador de pasos */}
-        {step !== "receipt" && (
+        {step !== "receipt" && !pendingTransfer && (
           <nav aria-label="Progreso de la transferencia">
             <ol className="grid grid-cols-3 gap-2">
               {[
@@ -558,7 +665,7 @@ export default function TransferPage() {
         )}
 
         {/* PASO 1: DESTINATARIO */}
-        {walletState.status === "success" && step === "recipient" && (
+        {!pendingTransfer && walletState.status === "success" && step === "recipient" && (
           <section
             aria-labelledby="transfer-recipient-title"
             className="rounded-2xl border border-line bg-surface p-5 sm:p-6 shadow-xs space-y-5"
@@ -611,7 +718,7 @@ export default function TransferPage() {
         )}
 
         {/* PASO 2: MONEDA Y MONTO */}
-        {walletState.status === "success" && step === "amount" && recipient && (
+        {!pendingTransfer && walletState.status === "success" && step === "amount" && recipient && (
           <section
             aria-labelledby="transfer-amount-title"
             className="rounded-2xl border border-line bg-surface p-5 sm:p-6 shadow-xs space-y-6"
@@ -792,7 +899,8 @@ export default function TransferPage() {
         )}
 
         {/* PASO 3: CONFIRMACIÓN */}
-        {walletState.status === "success" &&
+        {!pendingTransfer &&
+          walletState.status === "success" &&
           step === "confirm" &&
           recipient &&
           amountUnits !== null && (
