@@ -55,5 +55,18 @@ export default defineConfig({
     include: ["src/**/*.test.{ts,tsx}"],
     clearMocks: true,
     restoreMocks: true,
+    coverage: {
+      provider: "v8",
+      reporter: ["text", "html", "lcov"],
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: [
+        "src/test/**",
+        "src/mocks/**",
+        "src/main.tsx",
+        "src/**/*.d.ts",
+        "src/types/**",
+        "src/components/layout/UnderConstructionTemplate.tsx",
+      ],
+    },
   },
 });

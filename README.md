@@ -245,6 +245,7 @@ Después de modificar variables de entorno, reiniciar Vite.
 | `npm run lint` | Ejecuta ESLint |
 | `npm test` | Ejecuta todos los tests una vez |
 | `npm run test:watch` | Ejecuta Vitest en modo interactivo |
+| `npm run test:coverage` | Ejecuta toda la suite y genera reporte de cobertura (`v8`) |
 | `npm run test:email` | Ejecuta el script local de correo, independiente de Vitest |
 
 El script de correo requiere su propia configuración. No forma parte de las pruebas de componentes ni de la comprobación habitual del frontend.
@@ -265,9 +266,23 @@ Los archivos están agrupados en:
 src/test/
 ├── setup.tsx
 ├── fixtures.ts
+├── utils.test.ts
+├── services.api.test.ts
+├── services.domain.test.ts
+├── AuthContext.test.tsx
+├── AuthFlows.test.tsx
+├── DashboardPage.test.tsx
 ├── TradePage.test.tsx
 ├── SwapPage.test.tsx
-└── GoalsPage.test.tsx
+├── TransferPage.test.tsx
+├── MovementsPage.test.tsx
+├── GoalsPage.test.tsx
+├── ProfilePage.test.tsx
+├── AssistantPage.test.tsx
+├── FormattedMessage.test.tsx
+├── QuotesAndComparator.test.tsx
+├── UiAndNavigation.test.tsx
+└── SeoAndLoaders.test.tsx
 ```
 
 ### Ejecución
@@ -276,6 +291,12 @@ Todos los tests:
 
 ```bash
 npm test
+```
+
+Con reporte de cobertura (`text`, `html` en `coverage/` y `lcov`):
+
+```bash
+npm run test:coverage
 ```
 
 Un archivo:
@@ -292,13 +313,24 @@ npm run test:watch
 
 ### Casos verificados
 
-La suite actual completó **60 tests en tres archivos**.
+La suite actual cuenta con **157 tests en 17 archivos**, cubriendo las 11 pantallas, los servicios HTTP/dominio, las utilidades financieras (`BigInt` e idempotencia), la autenticación y los componentes críticos de UI:
 
-| Pantalla | Tests | Casos principales |
+| Módulo / Pantalla | Tests | Casos principales |
 | --- | ---: | --- |
-| Comprar/Vender | 21 | Validación en tiempo real, campo vacío, formato, saldo exacto y exceso, corrección del importe, coma decimal, precisión de BTC, cambio de moneda, validación al enviar, vista previa, edición, confirmación, HTTP 409 y recuperación con la misma clave |
-| Intercambiar | 26 | Cuatro sentidos de conversión, validación en tiempo real, inversión de monedas, límites de saldo en las cuatro monedas, coma decimal, validación al enviar, edición, cotización desactualizada, confirmación, errores y recuperación con la misma clave |
-| Metas de ahorro | 13 | Estado vacío, validaciones, creación, recuperación al montar nuevamente, edición, ARS y equivalente en USD, progreso del servidor, distintas fechas de valuación, límite visual de la barra, progreso no disponible, cotizaciones desactualizadas y errores |
+| Utilidades (`amounts`, `pendingOperations`, `validateOperationAmount`) | 10 | Aritmética `BigInt`, formateo `es-AR`, spreads, validación de depósitos, persistencia en `sessionStorage` y payloads corruptos |
+| Cliente HTTP (`services/api.ts`) | 9 | Inyección de token Bearer, protección anti-`//`, `401` sin sesión, `requiresAuth: false`, `FormData`, `204`, JSON inválido, prioridad de errores y `Retry-After` en `429` |
+| Servicios de dominio y errores de auth | 12 | Auto-sync `404` en `/wallet` y `/me`, límites de historial/mensaje en chat, querystrings de historial y cotizaciones, alias y códigos Firebase |
+| `AuthContext`, `ProtectedRoute`, `LoginPage` y `RegisterPage` | 14 | Sincronización `/auth/sync`, `register` sin race condition, Account Linking con Google, reset de contraseña, redirección con `state.from` y validaciones de formularios |
+| Comprar/Vender (`TradePage`) | 27 | Validación en tiempo real, decimales BTC, saldo exacto/exceso, preview, `stale`, confirmación, `409`, `503`, `replayed: true`, `sessionStorage` bloqueado/corrupto y recuperación idempotente |
+| Intercambiar (`SwapPage`) | 27 | Cuatro pares, inversión, límites de saldo, coma decimal, vista previa, `stale`, confirmación, `409`, `replayed: true`, fallo de almacenamiento y recuperación idempotente |
+| Transferencias (`TransferPage`) | 7 | Validación/normalización de alias, anti-autotransferencia, `404`, porcentajes `BigInt`, tope diario, comprobante, idempotencia persistente en `sessionStorage` y recuperación tras recarga |
+| Billetera y Recargas (`DashboardPage`) | 5 | Balances formateados, error/reintento, recargas con coma decimal y límites exactos, idempotencia persistente, banner de recuperación y rechazo `422` |
+| Historial (`MovementsPage`) | 5 | Estado vacío real sin datos demo, error real con reintento, filtros combinados, paginación por cursor y modal de detalle por teclado/clic |
+| Metas de ahorro (`GoalsPage`) | 16 | Estado vacío, crear/editar/cancelar, topes y validaciones, composición USD, progreso del servidor, `stale` en progreso y resumen, `409` y resiliencia a formato inválido |
+| Perfil (`ProfilePage`) | 5 | Carga y limpieza de `localStorage` legacy, edición de nombre y alias, modal de confirmación, cooldown de 24h, resincronización ante `422` y logout |
+| Asistente y `FormattedMessage` | 9 | Modal de reinicio, envío `Enter`/`Shift+Enter`, sugerencias, rate limit `429` con countdown, filtrado de errores del historial, `sessionStorage` corrupto y escape anti-XSS |
+| Cotizaciones y Comparador (`QuotesPanel`, `RateHistoryComparator`) | 5 | Cotizaciones `stale`, refresco manual y polling de 5 min, cálculo de rendimientos alcista/bajista, cambio de par/período y fallback histórico |
+| UI, Navegación, Landing y SEO | 6 | Focus trap y bloqueo durante `loading` en `ConfirmModal`, navegación y logout en `AppLayout`, CTAs/error/menú móvil en `LandingPage` y `useDocumentTitle` |
 
 Las pruebas de operaciones comprueban que los importes inválidos no generen consultas de cotización ni confirmaciones.
 
@@ -319,7 +351,7 @@ La prueba de recuperación de una meta comprueba que la pantalla vuelve a consul
 
 jsdom no verifica la distribución visual: el responsive necesita revisión en navegador.
 
-El número de tests aprobados no representa un porcentaje de cobertura de código. No se ha establecido un umbral de cobertura.
+El reporte de cobertura (`npm run test:coverage`) mide líneas, sentencias, ramas y funciones sobre `src/` usando `@vitest/coverage-v8`. Los endpoints serverless de `api/` quedan excluidos temporalmente hasta definir su migración con el backend.
 
 ## Conexión con el backend
 

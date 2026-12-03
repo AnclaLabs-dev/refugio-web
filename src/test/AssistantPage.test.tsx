@@ -1,4 +1,6 @@
 import {
+  act,
+  fireEvent,
   render,
   screen,
   within,
@@ -13,6 +15,7 @@ import {
 } from "vitest";
 
 import AssistantPage from "../pages/AssistantPage";
+import { ApiError } from "../services/api";
 import { sendChatMessage } from "../services/chat";
 
 vi.mock("../services/chat", async (importOriginal) => {
@@ -167,5 +170,98 @@ describe("Asistente Refugio", () => {
     );
     expect(stored).not.toBeNull();
     expect(JSON.parse(stored!)).toHaveLength(1);
+  });
+
+  it("envía al pulsar Enter, permite salto de línea con Shift+Enter y permite elegir sugerencias", async () => {
+    const user = userEvent.setup();
+    render(<AssistantPage />);
+
+    const input = screen.getByLabelText("Tu consulta financiera");
+    await user.type(input, "Línea 1{Shift>}{Enter}{/Shift}Línea 2");
+    expect(sendChatMessage).not.toHaveBeenCalled();
+
+    await user.keyboard("{Enter}");
+    expect(
+      await screen.findByText("El dólar MEP cotiza estable hoy."),
+    ).toBeInTheDocument();
+
+    // Sugerencia devuelta por el asistente
+    const suggestionBtn = screen.getByRole("button", {
+      name: "¿Cómo ahorro en dólares?",
+    });
+    await user.click(suggestionBtn);
+
+    expect(sendChatMessage).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(sendChatMessage).mock.calls[1][0]).toBe(
+      "¿Cómo ahorro en dólares?",
+    );
+  });
+
+  it("activa cuenta regresiva ante HTTP 429, bloquea el envío y se rehabilita al llegar a cero", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(sendChatMessage).mockRejectedValueOnce(
+        new ApiError("Límite de consultas alcanzado", 429, 3),
+      );
+
+      render(<AssistantPage />);
+
+      const input = screen.getByLabelText("Tu consulta financiera");
+      fireEvent.change(input, { target: { value: "Hola" } });
+      fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      expect(screen.getByText("Límite de consultas alcanzado")).toBeInTheDocument();
+      expect(input).toBeDisabled();
+      expect(input).toHaveAttribute(
+        "placeholder",
+        "Esperando 3s para poder enviar...",
+      );
+
+      act(() => {
+        vi.advanceTimersByTime(3000);
+      });
+
+      expect(input).toBeEnabled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("excluye mensajes de error del historial enviado en consultas posteriores y tolera sessionStorage corrupto", async () => {
+    sessionStorage.setItem("refugio_chat_session_test-user", "{corrupto");
+
+    vi.mocked(sendChatMessage)
+      .mockRejectedValueOnce(new ApiError("Error temporal", 503))
+      .mockResolvedValueOnce({
+        message: "Segunda respuesta",
+        type: "answer",
+        suggestions: [],
+      });
+
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const user = userEvent.setup();
+    render(<AssistantPage />);
+
+    const input = screen.getByLabelText("Tu consulta financiera");
+    await user.type(input, "Primer intento");
+    await user.click(screen.getByRole("button", { name: "Enviar" }));
+
+    expect(await screen.findByText("Error temporal")).toBeInTheDocument();
+
+    await user.type(input, "Segundo intento");
+    await user.click(screen.getByRole("button", { name: "Enviar" }));
+
+    expect(await screen.findByText("Segunda respuesta")).toBeInTheDocument();
+
+    const secondCallHistory = vi.mocked(sendChatMessage).mock.calls[1][1] ?? [];
+    expect(
+      secondCallHistory.some((item) => item.content === "Error temporal"),
+    ).toBe(false);
+
+    warnSpy.mockRestore();
   });
 });

@@ -1,4 +1,5 @@
 import {
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -504,5 +505,74 @@ describe("Metas de ahorro", () => {
         "Meta creada correctamente.",
       ),
     ).not.toBeInTheDocument();
+  });
+
+  it("valida tope máximo de objetivo, objetivo cero y nombre mayor a 100 caracteres", async () => {
+    const user = userEvent.setup();
+    render(<GoalsPage />);
+
+    const createButton = await screen.findByRole("button", {
+      name: "Crear meta",
+    });
+    await waitFor(() => expect(createButton).toBeEnabled());
+
+    fireEvent.change(screen.getByLabelText("Nombre de la meta"), {
+      target: { value: "a".repeat(101) },
+    });
+    await user.type(screen.getByLabelText("Objetivo en USD"), "0");
+    await user.click(createButton);
+
+    expect(screen.getByText("Usá hasta 100 caracteres.")).toBeInTheDocument();
+    expect(
+      screen.getByText("El objetivo debe ser mayor que cero."),
+    ).toBeInTheDocument();
+
+    await fillGoal(user, "Meta válida", "100000001");
+    await user.click(createButton);
+
+    expect(
+      screen.getByText("El objetivo no puede superar US$ 100.000.000,00."),
+    ).toBeInTheDocument();
+    expect(createGoal).not.toHaveBeenCalled();
+  });
+
+  it("avisa cuando la composición usa cotizaciones desactualizadas y permite cancelar edición", async () => {
+    savedGoal = makeGoal({ progress: makeServerProgress() });
+    vi.mocked(getWalletSummary).mockResolvedValue({
+      summary: {
+        ...summaryResponse().summary,
+        stale: true,
+      },
+    });
+
+    const user = userEvent.setup();
+    render(<GoalsPage />);
+
+    expect(
+      await screen.findByText(
+        /La composición de saldos utiliza cotizaciones desactualizadas/,
+      ),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Editar meta" }));
+    expect(screen.getByLabelText("Nombre de la meta")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByLabelText("Nombre de la meta")).not.toBeInTheDocument();
+  });
+
+  it("ignora un progreso del servidor con formato numérico inválido sin romper la pantalla", async () => {
+    savedGoal = makeGoal({
+      progress: makeServerProgress({
+        percent: "NaN",
+      }),
+    });
+
+    render(<GoalsPage />);
+
+    expect(
+      await screen.findByRole("heading", { name: "Fondo de emergencia" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
   });
 });
