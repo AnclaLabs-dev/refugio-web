@@ -17,13 +17,22 @@ import {
   type CreateExchangeParams,
   type ExchangeQuote,
   type ExchangeResult,
-  type TradeCurrency,
 } from "../services/exchange";
 import {
   getWallet,
   type WalletBalance,
 } from "../services/wallet";
 import { validateOperationAmount } from "../utils/validateOperationAmount";
+import {
+  formatDecimalEsAR as formatAmount,
+  formatSpreadPercent as formatSpread,
+} from "../utils/amounts";
+import {
+  getPendingExchangeKey,
+  readPendingExchange,
+  removePendingItem,
+  savePendingExchange,
+} from "../utils/pendingOperations";
 
 const swapPairs = [
   { from: "ARS", to: "USD", label: "ARS → USD" },
@@ -31,42 +40,6 @@ const swapPairs = [
   { from: "USDT", to: "BTC", label: "USDT → BTC" },
   { from: "BTC", to: "USDT", label: "BTC → USDT" },
 ] as const;
-
-const currencies: string[] = ["ARS", "USD", "USDT", "BTC"];
-
-function formatAmount(value: string): string {
-  const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(value);
-
-  if (!match) return value;
-
-  const [, sign, integer, fraction] = match;
-  const grouped = integer.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-
-  return `${sign}${grouped}${
-    fraction !== undefined ? `,${fraction}` : ""
-  }`;
-}
-
-function formatSpread(value: string): string {
-  const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(value);
-
-  if (!match) return "No disponible";
-
-  const [, sign, integer, fraction = ""] = match;
-  const padded = fraction.padEnd(2, "0");
-
-  const percentInteger = `${integer}${padded.slice(0, 2)}`
-    .replace(/^0+(?=\d)/, "");
-
-  const percentFraction = padded
-    .slice(2)
-    .replace(/0+$/, "")
-    .padEnd(2, "0");
-
-  return `${formatAmount(
-    `${sign}${percentInteger}.${percentFraction}`,
-  )} %`;
-}
 
 function formatDate(value: string): string {
   const date = new Date(value);
@@ -108,59 +81,6 @@ function getErrorMessage(
     : "No pudimos obtener la vista previa. Intentá nuevamente.";
 }
 
-function readPending(
-  storageKey: string | null,
-): CreateExchangeParams | null {
-  if (!storageKey) return null;
-
-  try {
-    const raw = sessionStorage.getItem(storageKey);
-
-    if (!raw) return null;
-
-    const data: unknown = JSON.parse(raw);
-
-    if (
-      !data ||
-      typeof data !== "object" ||
-      !("from" in data) ||
-      !("to" in data) ||
-      !("amount" in data) ||
-      !("idempotency_key" in data) ||
-      typeof data.from !== "string" ||
-      typeof data.to !== "string" ||
-      typeof data.amount !== "string" ||
-      typeof data.idempotency_key !== "string" ||
-      !currencies.includes(data.from) ||
-      !currencies.includes(data.to) ||
-      data.from === data.to ||
-      !/^\d+(?:\.\d+)?$/.test(data.amount) ||
-      !/[1-9]/.test(data.amount) ||
-      data.idempotency_key.length < 8 ||
-      data.idempotency_key.length > 64
-    ) {
-      return null;
-    }
-
-    return {
-      from: data.from as TradeCurrency,
-      to: data.to as TradeCurrency,
-      amount: data.amount,
-      idempotency_key: data.idempotency_key,
-    };
-  } catch {
-    return null;
-  }
-}
-
-function removePending(storageKey: string) {
-  try {
-    sessionStorage.removeItem(storageKey);
-  } catch {
-    // El resultado del backend no depende de este borrado.
-  }
-}
-
 export default function SwapPage() {
   useDocumentTitle(
     "Intercambiar | Refugio",
@@ -179,9 +99,7 @@ export default function SwapPage() {
 
 function SwapContent({ userId }: { userId: string | null }) {
   // Compartida con Comprar/Vender para recuperar la misma solicitud.
-  const storageKey = userId
-    ? `refugio:pending-exchange:${userId}`
-    : null;
+  const storageKey = getPendingExchangeKey(userId);
 
   const [pairIndex, setPairIndex] = useState(0);
   const [amount, setAmount] = useState("");
@@ -200,7 +118,7 @@ function SwapContent({ userId }: { userId: string | null }) {
   const [accepted, setAccepted] = useState(false);
 
   const [pending, setPending] = useState<CreateExchangeParams | null>(
-    () => readPending(storageKey),
+    () => readPendingExchange(storageKey),
   );
   const [confirming, setConfirming] = useState(false);
   const [confirmationError, setConfirmationError] = useState("");
@@ -452,12 +370,7 @@ function SwapContent({ userId }: { userId: string | null }) {
         idempotency_key: window.crypto.randomUUID(),
       };
 
-      try {
-        sessionStorage.setItem(
-          storageKey,
-          JSON.stringify(operation),
-        );
-      } catch {
+      if (!savePendingExchange(storageKey, operation)) {
         setConfirmationError(
           "No pudimos preparar el intercambio. Habilitá el almacenamiento de la pestaña e intentá nuevamente.",
         );
@@ -474,7 +387,7 @@ function SwapContent({ userId }: { userId: string | null }) {
     try {
       const response = await createExchange(operation);
 
-      removePending(storageKey);
+      removePendingItem(storageKey);
 
       if (!mounted.current) return;
 
@@ -495,7 +408,7 @@ function SwapContent({ userId }: { userId: string | null }) {
         [400, 404, 409, 422].includes(error.status);
 
       if (rejected) {
-        removePending(storageKey);
+        removePendingItem(storageKey);
         setPending(null);
         setQuote(null);
         setAccepted(false);
@@ -543,7 +456,7 @@ function SwapContent({ userId }: { userId: string | null }) {
             <p className="mt-2 text-sm leading-relaxed">
               {result.replayed
                 ? "Recuperamos una operación ya procesada sin volver a modificar los saldos."
-                : "La conversión se completó correctamente."}
+                : "El intercambio se completó correctamente."}
             </p>
 
             <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -614,7 +527,7 @@ function SwapContent({ userId }: { userId: string | null }) {
               id="swap-pending-title"
               className="text-xl font-bold text-warning"
             >
-              Conversión pendiente de respuesta
+              Intercambio pendiente de respuesta
             </h2>
 
             <p className="mt-2 text-sm leading-relaxed">
@@ -623,7 +536,7 @@ function SwapContent({ userId }: { userId: string | null }) {
                 {formatAmount(pending.amount)} {pending.from}
               </strong>{" "}
               para recibir {pending.to}. Recuperá su resultado antes
-              de iniciar otra conversión.
+              de iniciar otro intercambio.
             </p>
 
             <Button

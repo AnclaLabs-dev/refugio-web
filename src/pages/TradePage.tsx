@@ -24,47 +24,83 @@ import {
   type WalletBalance,
 } from "../services/wallet";
 import { validateOperationAmount } from "../utils/validateOperationAmount";
+import {
+  formatDecimalEsAR as formatAmount,
+  formatSpreadPercent as formatSpread,
+} from "../utils/amounts";
+import {
+  getPendingExchangeKey,
+  readPendingExchange,
+  removePendingItem,
+  savePendingExchange,
+} from "../utils/pendingOperations";
 
 type TradeMode = "buy" | "sell";
+type OperationKind = TradeMode | "operation";
 type FiatCurrency = "ARS" | "USD";
 type CryptoCurrency = "USDT" | "BTC";
 
 const fiatCurrencies: FiatCurrency[] = ["ARS", "USD"];
 const cryptoCurrencies: CryptoCurrency[] = ["USDT", "BTC"];
-const allCurrencies: string[] = ["ARS", "USD", "USDT", "BTC"];
 
-function formatAmount(value: string): string {
-  const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(value);
-
-  if (!match) return value;
-
-  const [, sign, integer, fraction] = match;
-  const grouped = integer.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-
-  return `${sign}${grouped}${
-    fraction !== undefined ? `,${fraction}` : ""
-  }`;
+interface OperationCopy {
+  confirmButton: string;
+  acceptNotice: string;
+  resultHeading: string;
+  resultMessage: string;
+  walletReloadNotice: string;
 }
 
-function formatSpread(value: string): string {
-  const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(value);
+const OPERATION_COPY: Record<OperationKind, OperationCopy> = {
+  buy: {
+    confirmButton: "Confirmar compra",
+    acceptNotice:
+      "La compra se ejecuta con la cotización vigente al confirmar y puede variar.",
+    resultHeading: "Compra realizada",
+    resultMessage: "La compra se completó correctamente.",
+    walletReloadNotice:
+      " La compra ya fue realizada; reintentá solo la consulta de saldos.",
+  },
+  sell: {
+    confirmButton: "Confirmar venta",
+    acceptNotice:
+      "La venta se ejecuta con la cotización vigente al confirmar y puede variar.",
+    resultHeading: "Venta realizada",
+    resultMessage: "La venta se completó correctamente.",
+    walletReloadNotice:
+      " La venta ya fue realizada; reintentá solo la consulta de saldos.",
+  },
+  operation: {
+    confirmButton: "Confirmar operación",
+    acceptNotice:
+      "La operación se ejecuta con la cotización vigente al confirmar y puede variar.",
+    resultHeading: "Operación realizada",
+    resultMessage: "La operación se completó correctamente.",
+    walletReloadNotice:
+      " La operación ya fue realizada; reintentá solo la consulta de saldos.",
+  },
+};
 
-  if (!match) return "No disponible";
+function isFiat(currency: TradeCurrency): currency is FiatCurrency {
+  return (fiatCurrencies as readonly string[]).includes(currency);
+}
 
-  const [, sign, integer, fraction = ""] = match;
-  const paddedFraction = fraction.padEnd(2, "0");
+function isCrypto(
+  currency: TradeCurrency,
+): currency is CryptoCurrency {
+  return (cryptoCurrencies as readonly string[]).includes(currency);
+}
 
-  const percentInteger = `${integer}${paddedFraction.slice(0, 2)}`
-    .replace(/^0+(?=\d)/, "");
-
-  const percentFraction = paddedFraction
-    .slice(2)
-    .replace(/0+$/, "")
-    .padEnd(2, "0");
-
-  return `${formatAmount(
-    `${sign}${percentInteger}.${percentFraction}`,
-  )} %`;
+function resolveOperationKind(
+  from: TradeCurrency,
+  to: TradeCurrency,
+  type?: string,
+): OperationKind {
+  if (isFiat(from) && isCrypto(to)) return "buy";
+  if (isCrypto(from) && isFiat(to)) return "sell";
+  if (type === "BUY") return "buy";
+  if (type === "SELL") return "sell";
+  return "operation";
 }
 
 function formatDate(value: string): string {
@@ -119,59 +155,6 @@ function getConfirmationError(error: unknown): string {
   );
 }
 
-function readPending(
-  storageKey: string | null,
-): CreateExchangeParams | null {
-  if (!storageKey) return null;
-
-  try {
-    const raw = sessionStorage.getItem(storageKey);
-
-    if (!raw) return null;
-
-    const data: unknown = JSON.parse(raw);
-
-    if (
-      !data ||
-      typeof data !== "object" ||
-      !("from" in data) ||
-      !("to" in data) ||
-      !("amount" in data) ||
-      !("idempotency_key" in data) ||
-      typeof data.from !== "string" ||
-      typeof data.to !== "string" ||
-      typeof data.amount !== "string" ||
-      typeof data.idempotency_key !== "string" ||
-      !allCurrencies.includes(data.from) ||
-      !allCurrencies.includes(data.to) ||
-      data.from === data.to ||
-      !/^\d+(?:\.\d+)?$/.test(data.amount) ||
-      !/[1-9]/.test(data.amount) ||
-      data.idempotency_key.length < 8 ||
-      data.idempotency_key.length > 64
-    ) {
-      return null;
-    }
-
-    return {
-      from: data.from as TradeCurrency,
-      to: data.to as TradeCurrency,
-      amount: data.amount,
-      idempotency_key: data.idempotency_key,
-    };
-  } catch {
-    return null;
-  }
-}
-
-function removePending(storageKey: string) {
-  try {
-    sessionStorage.removeItem(storageKey);
-  } catch {
-    // El resultado del backend no depende de este borrado.
-  }
-}
-
 export default function TradePage() {
   useDocumentTitle(
     "Comprar y Vender | Refugio",
@@ -189,9 +172,7 @@ export default function TradePage() {
 }
 
 function TradeContent({ userId }: { userId: string | null }) {
-  const storageKey = userId
-    ? `refugio:pending-exchange:${userId}`
-    : null;
+  const storageKey = getPendingExchangeKey(userId);
 
   const [mode, setMode] = useState<TradeMode>("buy");
   const [fiat, setFiat] = useState<FiatCurrency>("ARS");
@@ -212,7 +193,7 @@ function TradeContent({ userId }: { userId: string | null }) {
   const [accepted, setAccepted] = useState(false);
 
   const [pending, setPending] = useState<CreateExchangeParams | null>(
-    () => readPending(storageKey),
+    () => readPendingExchange(storageKey),
   );
   const [confirming, setConfirming] = useState(false);
   const [confirmationError, setConfirmationError] = useState("");
@@ -260,6 +241,27 @@ function TradeContent({ userId }: { userId: string | null }) {
     !locked &&
     walletStatus === "success" &&
     amountValidation.isValid;
+
+  const previewCopy =
+    OPERATION_COPY[
+      quote
+        ? resolveOperationKind(
+            quote.from_currency,
+            quote.to_currency,
+            quote.type,
+          )
+        : mode
+    ];
+
+  const resultCopy = result
+    ? OPERATION_COPY[
+        resolveOperationKind(
+          result.exchange.from_currency,
+          result.exchange.to_currency,
+          result.exchange.type,
+        )
+      ]
+    : null;
 
   useEffect(() => {
     mounted.current = true;
@@ -488,12 +490,7 @@ function TradeContent({ userId }: { userId: string | null }) {
         idempotency_key: window.crypto.randomUUID(),
       };
 
-      try {
-        sessionStorage.setItem(
-          storageKey,
-          JSON.stringify(operation),
-        );
-      } catch {
+      if (!savePendingExchange(storageKey, operation)) {
         setConfirmationError(
           "No pudimos preparar la operación en este navegador. Habilitá el almacenamiento de la pestaña e intentá nuevamente.",
         );
@@ -510,7 +507,7 @@ function TradeContent({ userId }: { userId: string | null }) {
     try {
       const response = await createExchange(operation);
 
-      removePending(storageKey);
+      removePendingItem(storageKey);
 
       if (!mounted.current) return;
 
@@ -531,7 +528,7 @@ function TradeContent({ userId }: { userId: string | null }) {
         [400, 404, 409, 422].includes(error.status);
 
       if (rejected) {
-        removePending(storageKey);
+        removePendingItem(storageKey);
         setPending(null);
         setQuote(null);
         setAccepted(false);
@@ -556,11 +553,11 @@ function TradeContent({ userId }: { userId: string | null }) {
 
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted sm:text-base">
             Elegí qué entregás y qué recibís, revisá la vista previa
-            y confirmá la conversión.
+            y confirmá la operación.
           </p>
         </header>
 
-        {result && (
+        {result && resultCopy && (
           <section
             aria-labelledby="trade-result-title"
             className="rounded-2xl border border-line bg-success-surface p-5 shadow-xs sm:p-6"
@@ -573,13 +570,13 @@ function TradeContent({ userId }: { userId: string | null }) {
             >
               {result.replayed
                 ? "Operación recuperada"
-                : "Conversión realizada"}
+                : resultCopy.resultHeading}
             </h2>
 
             <p className="mt-2 text-sm leading-relaxed">
               {result.replayed
                 ? "Esta operación ya estaba procesada. Recuperamos su resultado sin volver a modificar tus saldos."
-                : "La conversión se completó correctamente."}
+                : resultCopy.resultMessage}
             </p>
 
             <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -931,9 +928,7 @@ function TradeContent({ userId }: { userId: string | null }) {
               <div className="mt-4">
                 <p role="alert" className="text-sm text-danger">
                   No pudimos actualizar tu saldo.
-                  {result
-                    ? " La conversión ya fue realizada; reintentá solo la consulta de saldos."
-                    : ""}
+                  {resultCopy ? resultCopy.walletReloadNotice : ""}
                 </p>
 
                 <Button
@@ -1072,9 +1067,8 @@ function TradeContent({ userId }: { userId: string | null }) {
                       />
 
                       <span>
-                        Entiendo que el importe recibido es estimado.
-                        La conversión se ejecuta con la cotización
-                        vigente al confirmar y puede variar.
+                        Entiendo que el importe recibido es estimado.{" "}
+                        {previewCopy.acceptNotice}
                       </span>
                     </label>
                   )}
@@ -1104,7 +1098,7 @@ function TradeContent({ userId }: { userId: string | null }) {
                       }
                       className="w-full"
                     >
-                      Confirmar conversión
+                      {previewCopy.confirmButton}
                     </Button>
                   </div>
 

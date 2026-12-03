@@ -4,15 +4,66 @@ import type { ReactNode } from "react";
 import { cleanup } from "@testing-library/react";
 import { afterEach, beforeEach, vi } from "vitest";
 
-vi.mock("../context/AuthContext", () => ({
-  useAuth: () => ({
+export interface MockAuthValue {
+  user: {
+    uid: string;
+    displayName: string | null;
+    email: string | null;
+  } | null;
+  firebaseUser: {
+    uid: string;
+    displayName: string | null;
+    email: string | null;
+    metadata: {
+      creationTime: string;
+    };
+    getIdToken: ReturnType<typeof vi.fn>;
+  } | null;
+  loading: boolean;
+  login: ReturnType<typeof vi.fn>;
+  loginWithGoogle: ReturnType<typeof vi.fn>;
+  register: ReturnType<typeof vi.fn>;
+  logout: ReturnType<typeof vi.fn>;
+  updateProfileName: ReturnType<typeof vi.fn>;
+  pendingEmail: string | null;
+  pendingGoogleCredential: unknown;
+  linkPendingGoogleAccount: ReturnType<typeof vi.fn>;
+  clearPendingGoogleLinking: ReturnType<typeof vi.fn>;
+}
+
+export function createDefaultAuthValue(): MockAuthValue {
+  return {
     user: {
       uid: "test-user",
       displayName: "Usuario de prueba",
       email: "test@example.com",
     },
+    firebaseUser: {
+      uid: "test-user",
+      displayName: "Usuario de prueba",
+      email: "test@example.com",
+      metadata: {
+        creationTime: "2026-01-15T12:00:00.000Z",
+      },
+      getIdToken: vi.fn().mockResolvedValue("mock-firebase-token"),
+    },
     loading: false,
-  }),
+    login: vi.fn().mockResolvedValue(undefined),
+    loginWithGoogle: vi.fn().mockResolvedValue(undefined),
+    register: vi.fn().mockResolvedValue(undefined),
+    logout: vi.fn().mockResolvedValue(undefined),
+    updateProfileName: vi.fn().mockResolvedValue(undefined),
+    pendingEmail: null as string | null,
+    pendingGoogleCredential: null,
+    linkPendingGoogleAccount: vi.fn().mockResolvedValue(undefined),
+    clearPendingGoogleLinking: vi.fn(),
+  };
+}
+
+export const mockUseAuth = vi.fn(createDefaultAuthValue);
+
+vi.mock("../context/AuthContext", () => ({
+  useAuth: () => mockUseAuth(),
 }));
 
 vi.mock("../components/layout/AppLayout", () => ({
@@ -78,6 +129,7 @@ Object.defineProperty(
 beforeEach(() => {
   sessionStorage.clear();
   localStorage.clear();
+  mockUseAuth.mockImplementation(createDefaultAuthValue);
 
   vi.stubGlobal(
     "fetch",
